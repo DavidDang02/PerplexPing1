@@ -701,21 +701,28 @@ TEST_CASE("E2E: in an anonymous course the bell still names who joined (the educ
 
 TEST_CASE("E2E: students see whose course it is (course name - educator)") {
     Lecture l;
-    // ana's open course (she joined by session code) and her My Courses list.
+    REQUIRE((*l.prof)->getOpenCourse());
+    const Course& profCourse = (*l.prof)->getOpenCourse()->course;
+    // ana's open course (she joined by session code). All checks on it come
+    // before goHome(), which closes it (getOpenCourse() is empty after).
     REQUIRE((*l.ana)->getOpenCourse());
-    CHECK((*l.ana)->getOpenCourse()->course.getEducatorName() == "prof");
-    CHECK(ViewText::formatCourseTitle((*l.ana)->getOpenCourse()->course) == "CSCI 187 - prof");
-    (*l.ana)->goHome();
-    REQUIRE(waitFor([&] { return (*l.ana)->getCourses().size() == 1; }));
-    CHECK((*l.ana)->getCourses().front().getEducatorName() == "prof");
-    // When it was created: just now, as far as both of them can tell.
-    const auto age = std::chrono::system_clock::now() - (*l.ana)->getOpenCourse()->course.getCreatedTime();
+    const Course& anaCourse = (*l.ana)->getOpenCourse()->course;
+    CHECK(anaCourse.getEducatorName() == "prof");
+    CHECK(ViewText::formatCourseTitle(anaCourse) == "CSCI 187 - prof");
+    // When it was created: just now, and the same for both of them.
+    const auto age = std::chrono::system_clock::now() - anaCourse.getCreatedTime();
     CHECK(age >= std::chrono::seconds(-2));
     CHECK(age < std::chrono::minutes(5));
-    CHECK((*l.prof)->getOpenCourse()->course.getCreatedTime() ==
-          (*l.ana)->getOpenCourse()->course.getCreatedTime());
-    CHECK(ViewText::formatCourseCreated((*l.ana)->getOpenCourse()->course)
-              .startsWith("Course created on "));
+    CHECK(profCourse.getCreatedTime() == anaCourse.getCreatedTime());
+    CHECK(ViewText::formatCourseCreated(anaCourse).startsWith("Course created on "));
+    const auto created = anaCourse.getCreatedTime();
     // The educator's own page shows just the course name.
-    CHECK(ViewText::formatCourseTitle((*l.prof)->getOpenCourse()->course) == "CSCI 187");
+    CHECK(ViewText::formatCourseTitle(profCourse) == "CSCI 187");
+
+    // Her My Courses list carries the same two fields.
+    (*l.ana)->goHome();
+    CHECK_FALSE((*l.ana)->getOpenCourse());
+    REQUIRE(waitFor([&] { return (*l.ana)->getCourses().size() == 1; }));
+    CHECK((*l.ana)->getCourses().front().getEducatorName() == "prof");
+    CHECK((*l.ana)->getCourses().front().getCreatedTime() == created);
 }
