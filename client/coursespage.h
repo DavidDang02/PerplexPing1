@@ -22,7 +22,11 @@ public:
     void refresh() override;
     bool showError(const QString& request, Error error) override;
 
+protected:
+    void changeEvent(QEvent* event) override;  // redraw the join icons when the palette changes
+
 private:
+    void updateIcons();
     void openSelected();
     void onNotice(AppController::Notice notice);
 
@@ -30,6 +34,8 @@ private:
     QLabel* emptyLabel;
 
     QLineEdit* courseCodeEdit;
+    QPushButton* joinCourseButton = nullptr;   // with the join icon
+    QPushButton* joinSessionButton = nullptr;
     QLabel* joinCourseError;
     QLineEdit* sessionCodeEdit;
     QLabel* joinSessionError;

@@ -34,19 +34,14 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 12, 16, 12);
 
-    // ---- Top: status, Publish (back is in the NavBar), then the title ----
+    // ---- Top: status (back is in the NavBar), then the title ----
     auto* top = new QHBoxLayout;
     top->addStretch();
     statusLabel = new QLabel(this);
     top->addWidget(statusLabel);
-    publishButton = new QPushButton("Publish to Students", this);
-    publishButton->setStyleSheet("font-weight:700;");
-    top->addWidget(publishButton);
     layout->addLayout(top);
     titleLabel = makeHeading("");
     layout->addWidget(titleLabel);
-    publishError = makeErrorLabel();
-    layout->addWidget(publishError);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
     layout->addWidget(splitter, 1);
@@ -173,6 +168,19 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     splitter->addWidget(right);
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
+
+    // ---- Bottom right: Publish (educator, in review), the last step ----
+    publishError = makeErrorLabel();
+    layout->addWidget(publishError);
+    auto* bottom = new QHBoxLayout;
+    bottom->addStretch();
+    publishButton = new QPushButton("Publish to Students", this);
+    publishButton->setStyleSheet("font-weight:700;");
+    publishButton->setMinimumHeight(2 * publishButton->sizeHint().height());
+    publishButton->setMinimumWidth(320);
+    publishButton->setCursor(Qt::PointingHandCursor);
+    bottom->addWidget(publishButton);
+    layout->addLayout(bottom);
 
     // ---- Wiring ----
     connect(publishButton, &QPushButton::clicked, this, [this] {

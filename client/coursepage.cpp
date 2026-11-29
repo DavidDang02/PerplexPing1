@@ -19,36 +19,13 @@
 #include <QVBoxLayout>
 
 #include "cardlist.h"
+#include "icons.h"
 #include "protocol.h"
 #include "viewtext.h"
 
 namespace Request = Protocol::Request;
 
 namespace {
-
-// The "join" icon: an arrow going into an open doorway (a bracket).
-QIcon makeJoinIcon(const QColor& color, int size, qreal dpr) {
-    QPixmap pixmap(QSize(size, size) * dpr);
-    pixmap.setDevicePixelRatio(dpr);
-    pixmap.fill(Qt::transparent);
-    QPainter p(&pixmap);
-    p.setRenderHint(QPainter::Antialiasing);
-    const qreal s = size;
-    p.setPen(QPen(color, s * 0.09, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    QPainterPath door;  // the doorway, open on the left
-    door.moveTo(s * 0.55, s * 0.12);
-    door.lineTo(s * 0.86, s * 0.12);
-    door.lineTo(s * 0.86, s * 0.88);
-    door.lineTo(s * 0.55, s * 0.88);
-    p.drawPath(door);
-    p.drawLine(QPointF(s * 0.10, s * 0.50), QPointF(s * 0.64, s * 0.50));  // the arrow
-    QPainterPath head;
-    head.moveTo(s * 0.44, s * 0.30);
-    head.lineTo(s * 0.64, s * 0.50);
-    head.lineTo(s * 0.44, s * 0.70);
-    p.drawPath(head);
-    return QIcon(pixmap);  // Qt greys it out itself when the button is disabled
-}
 
 }  // namespace
 
@@ -271,7 +248,7 @@ void CoursePage::refreshLiveSession(const CourseDetail& detail) {
                                    [](const SessionSummary& s) { return s.isLive(); });
     liveSessionId = live != detail.sessions.end() ? live->id : 0;
     // Redrawn each time so it follows light / dark mode.
-    joinButton->setIcon(makeJoinIcon(palette().color(QPalette::ButtonText),
+    joinButton->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
                                      joinButton->iconSize().width(), devicePixelRatioF()));
     joinButton->setEnabled(liveSessionId != 0);
     joinButton->setText(liveSessionId != 0 ? "Join" : "No live session");

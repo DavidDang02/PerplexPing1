@@ -1,6 +1,7 @@
 #include "coursespage.h"
 
 #include <QCheckBox>
+#include <QEvent>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLineEdit>
@@ -9,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include "cardlist.h"
+#include "icons.h"
 #include "protocol.h"
 #include "viewtext.h"
 
@@ -36,7 +38,7 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     auto* joinCourseRow = new QHBoxLayout;
     courseCodeEdit = new QLineEdit(joinCourseBox);
     courseCodeEdit->setPlaceholderText("Course code, e.g. K7M2QX");
-    auto* joinCourseButton = new QPushButton("Join Course", joinCourseBox);
+    joinCourseButton = new QPushButton("Join Course", joinCourseBox);
     joinCourseRow->addWidget(courseCodeEdit);
     joinCourseRow->addWidget(joinCourseButton);
     joinCourseLayout->addLayout(joinCourseRow);
@@ -49,7 +51,7 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     auto* joinSessionRow = new QHBoxLayout;
     sessionCodeEdit = new QLineEdit(joinSessionBox);
     sessionCodeEdit->setPlaceholderText("Session code, e.g. 482913");
-    auto* joinSessionButton = new QPushButton("Join Session", joinSessionBox);
+    joinSessionButton = new QPushButton("Join Session", joinSessionBox);
     joinSessionRow->addWidget(sessionCodeEdit);
     joinSessionRow->addWidget(joinSessionButton);
     joinSessionLayout->addLayout(joinSessionRow);
@@ -57,6 +59,12 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     joinSessionLayout->addWidget(joinSessionError);
     joinRow->addWidget(joinSessionBox);
     layout->addLayout(joinRow);
+    for (QPushButton* button : {joinCourseButton, joinSessionButton}) {
+        const int iconSize = QFontMetrics(button->font()).height();
+        button->setIconSize(QSize(iconSize, iconSize));
+        button->setCursor(Qt::PointingHandCursor);
+    }
+    updateIcons();
 
     // ---- Create a course ----
     auto* createBox = new QGroupBox("Create a course (you'll be its educator)", this);
@@ -178,5 +186,22 @@ void CoursesPage::onNotice(AppController::Notice notice) {
             break;
         default:
             break;
+    }
+}
+
+void CoursesPage::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        updateIcons();  // follow light / dark mode
+    }
+    BasePage::changeEvent(event);
+}
+
+void CoursesPage::updateIcons() {
+    if (!joinCourseButton || !joinSessionButton) {
+        return;  // still being built
+    }
+    for (QPushButton* button : {joinCourseButton, joinSessionButton}) {
+        button->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
+                                            button->iconSize().width(), devicePixelRatioF()));
     }
 }

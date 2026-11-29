@@ -793,11 +793,12 @@ TEST_CASE("E2E: everyone in a course sees who is in it, the educator first") {
                                   {"ana", CourseRole::Student},
                                   {"bob", CourseRole::Student}};
     // In the live session (joined by code) as well as on the course page.
-    CHECK(membersOf(*l.prof) == all);
-    CHECK(membersOf(*l.ana) == all);
+    // (The joins reach the others as a courseChanged push, then a reload.)
+    CHECK(waitFor([&] { return membersOf(*l.prof) == all; }));
+    CHECK(waitFor([&] { return membersOf(*l.ana) == all; }));
     (*l.bob)->leaveSession();
     REQUIRE(waitFor([&] { return (*l.bob)->getPage() == Page::Course; }));
-    CHECK(membersOf(*l.bob) == all);
+    CHECK(waitFor([&] { return membersOf(*l.bob) == all; }));
 
     // Someone new joins: the list updates by itself, sorted by name.
     App cat(l.server.port);
@@ -816,9 +817,9 @@ TEST_CASE("E2E: an anonymous course still lists everyone by name (anonymous is f
     Lecture l(/*anonymous=*/true);
     const std::vector<std::pair<std::string, CourseRole>> all = {
         {"prof", CourseRole::Educator}, {"ana", CourseRole::Student}, {"bob", CourseRole::Student}};
-    CHECK(membersOf(*l.ana) == all);
-    CHECK(membersOf(*l.bob) == all);
-    CHECK(membersOf(*l.prof) == all);
+    CHECK(waitFor([&] { return membersOf(*l.ana) == all; }));
+    CHECK(waitFor([&] { return membersOf(*l.bob) == all; }));
+    CHECK(waitFor([&] { return membersOf(*l.prof) == all; }));
 }
 
 TEST_CASE("E2E: in an anonymous course the bell still names who joined (the educator sees names)") {

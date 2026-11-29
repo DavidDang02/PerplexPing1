@@ -58,6 +58,7 @@ set(APP_SOURCES_NO_MAIN
     client/mainwindow.cpp
     client/basepage.cpp
     client/cardlist.cpp
+    client/icons.cpp
     client/navbar.cpp
     client/coursesettingsmenu.cpp
     client/timelinewidget.cpp

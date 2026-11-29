@@ -1,6 +1,10 @@
 #include "educatorlivepage.h"
 
+#include <chrono>
+
+#include <QDateTime>
 #include <QHBoxLayout>
+#include <QTimer>
 #include <QListWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -37,17 +41,54 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     timeline->setClickable(false);  // nothing to play while it's live
     layout->addWidget(timeline);
 
+    // ---- Bottom: students on the left half, timer and End on the right ----
+    auto* bottom = new QHBoxLayout;
+    bottom->setSpacing(24);
+    auto* left = new QVBoxLayout;
     participantsLabel = makeHeading("", UiFont::kSubheading);
-    layout->addWidget(participantsLabel);
+    left->addWidget(participantsLabel);
     participantList = new QListWidget(this);
-    layout->addWidget(participantList, 1);
+    left->addWidget(participantList, 1);
+    bottom->addLayout(left, 1);
 
+    auto* right = new QVBoxLayout;
+    right->addStretch(1);
+    auto* runningLabel = new QLabel("● Session running", this);
+    runningLabel->setAlignment(Qt::AlignCenter);
+    runningLabel->setStyleSheet(QString("color:#d93025; font-weight:700; font-size:%1pt;")
+                                    .arg(UiFont::kSubheading));
+    right->addWidget(runningLabel);
+    timerLabel = new QLabel(this);
+    timerLabel->setAlignment(Qt::AlignCenter);
+    QFont timerFont = timerLabel->font();
+    timerFont.setPointSize(88);
+    timerFont.setBold(true);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    // Same-width digits, so the time doesn't jiggle as it ticks.
+    timerFont.setFeature(QFont::Tag("tnum"), 1);
+#endif
+    timerLabel->setFont(timerFont);
+    right->addWidget(timerLabel);
+    startedLabel = new QLabel(this);
+    startedLabel->setAlignment(Qt::AlignCenter);
+    startedLabel->setStyleSheet("color: palette(placeholder-text);");
+    right->addWidget(startedLabel);
+    right->addSpacing(16);
     auto* endButton = new QPushButton("End Session…", this);
     endButton->setMinimumHeight(2 * endButton->sizeHint().height());
-    endButton->setStyleSheet("font-weight:700;");
-    layout->addWidget(endButton);
+    endButton->setMinimumWidth(320);
+    endButton->setStyleSheet(UiStyle::kDangerButton);  // like Log Out and Delete Course
+    endButton->setCursor(Qt::PointingHandCursor);
+    right->addWidget(endButton, 0, Qt::AlignHCenter);
     endError = makeErrorLabel();
-    layout->addWidget(endError);
+    right->addWidget(endError);
+    right->addStretch(1);
+    bottom->addLayout(right, 1);
+    layout->addLayout(bottom, 1);
+
+    ticker = new QTimer(this);
+    ticker->setInterval(250);  // a few times a second, so it turns over on the second
+    connect(ticker, &QTimer::timeout, this, &EducatorLivePage::updateTimer);
 
     connect(endButton, &QPushButton::clicked, this, [this] {
         if (confirm("End session",
@@ -69,6 +110,11 @@ void EducatorLivePage::refresh() {
     titleLabel->setText(QString::fromStdString(session->getName()));
     codeLabel->setText("Session code: " + QString::fromStdString(session->getJoinCode()));
     statusLabel->setText(ViewText::formatLiveStatus(*session));
+    const auto startMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        session->getStartTime().time_since_epoch());
+    startedLabel->setText("Started at " +
+                          QDateTime::fromMSecsSinceEpoch(startMs.count()).toString("h:mm AP"));
+    updateTimer();
 
     const std::vector<Timeline::Bucket> buckets = controller->getTimeline();
     timeline->setBuckets(buckets, Timeline::getPeakIndex(buckets));
@@ -83,6 +129,27 @@ void EducatorLivePage::refreshParticipants() {
         // Named in every course: anonymous only hides names from classmates (C7).
         participantList->addItem(QString::fromStdString(participant.name));
     }
+}
+
+void EducatorLivePage::updateTimer() {
+    const auto& session = controller->getOpenSession();
+    if (!session || !session->isLive()) {
+        return;
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+        Session::Clock::now() - session->getStartTime());
+    timerLabel->setText(ViewText::formatOffset(elapsed.count()));  // 0:00 if the clocks disagree
+}
+
+void EducatorLivePage::showEvent(QShowEvent* event) {
+    BasePage::showEvent(event);
+    updateTimer();
+    ticker->start();
+}
+
+void EducatorLivePage::hideEvent(QHideEvent* event) {
+    BasePage::hideEvent(event);
+    ticker->stop();
 }
 
 bool EducatorLivePage::showError(const QString& request, Error error) {
