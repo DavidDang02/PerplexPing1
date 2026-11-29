@@ -91,12 +91,16 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     // ---- Notifications (everyone) ----
     layout->addWidget(makeTitle("Notifications", this));
     layout->addWidget(makeHint("Which of this course's notifications show in the bell.", this));
-    sessionPostedBox = new QCheckBox("Session posted", this);
+    // Each role sees the ones it can get.
+    sessionPostedBox = new QCheckBox("Session published", this);  // students
     sessionPostedBox->setToolTip("When a session of this course is published.");
-    answeredBox = new QCheckBox("Your questions answered", this);
+    answeredBox = new QCheckBox("Your questions answered", this);  // students
     answeredBox->setToolTip("When someone answers a question you asked.");
+    joinedBox = new QCheckBox("Student joined", this);  // educator
+    joinedBox->setToolTip("When a student comes into a live session of this course.");
     layout->addWidget(sessionPostedBox);
     layout->addWidget(answeredBox);
+    layout->addWidget(joinedBox);
 
     // ---- Wiring ----
     connect(saveButton, &QPushButton::clicked, this, &CourseSettingsMenu::save);
@@ -104,6 +108,7 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     connect(deleteButton, &QPushButton::clicked, this, &CourseSettingsMenu::deleteCourse);
     connect(sessionPostedBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
     connect(answeredBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
+    connect(joinedBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
     connect(controller, &AppController::notice, this, [this](AppController::Notice notice) {
         if (notice == AppController::Notice::CourseUpdated) {
             // Not fillSettings here: the open course still holds the old
@@ -137,8 +142,13 @@ void CourseSettingsMenu::refresh() {
     const NotificationSettings notifications = controller->getNotificationSettings(course.getId());
     const QSignalBlocker blockPosted(sessionPostedBox);
     const QSignalBlocker blockAnswered(answeredBox);
+    const QSignalBlocker blockJoined(joinedBox);
     sessionPostedBox->setChecked(notifications.sessionPublished);
     answeredBox->setChecked(notifications.questionAnswered);
+    joinedBox->setChecked(notifications.studentJoinedSession);
+    sessionPostedBox->setVisible(!educator);
+    answeredBox->setVisible(!educator);
+    joinedBox->setVisible(educator);
     adjustSize();
 }
 
@@ -186,8 +196,9 @@ void CourseSettingsMenu::saveNotifications() {
     if (shownCourseId == 0) {
         return;
     }
-    NotificationSettings settings;
+    NotificationSettings settings = controller->getNotificationSettings(shownCourseId);
     settings.sessionPublished = sessionPostedBox->isChecked();
     settings.questionAnswered = answeredBox->isChecked();
+    settings.studentJoinedSession = joinedBox->isChecked();
     controller->setNotificationSettings(shownCourseId, settings);
 }

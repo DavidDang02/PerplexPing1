@@ -70,8 +70,10 @@ struct AppNotification {
 struct NotificationSettings {
     bool sessionPublished = true;   // a session of the course was published
     bool questionAnswered = true;   // someone answered your question
+    bool studentJoinedSession = true;  // educator: a student came into your live session
     bool operator==(const NotificationSettings& o) const {
-        return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered;
+        return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered &&
+               studentJoinedSession == o.studentJoinedSession;
     }
 };
 
@@ -159,6 +161,8 @@ public:
     const std::vector<AppNotification>& getNotifications() const;
     int getUnreadCount() const;
     static constexpr int kMaxNotifications = 50;
+    // This user typed the session's code in this run of the app.
+    bool knowsSessionCode(int sessionId) const;
     // This user's notification settings for a course (defaults if never set).
     NotificationSettings getNotificationSettings(int courseId) const;
 
@@ -197,7 +201,12 @@ public slots:
     void setSessionSearch(const QString& query);
 
     // ---- Sessions ----
-    void startSession(const QString& name);  // in the open course
+    // In the open course. `requiresCode`: while live, students join only by
+    // typing the session code (so they have to be in class).
+    void startSession(const QString& name, bool requiresCode = false);
+    // By its code (from the course page: it must be that course's live
+    // session). The app remembers the code, so opening the session again
+    // (Join, reconnecting) doesn't ask for it.
     void joinSession(const QString& sessionCode);
     void openSession(int sessionId);
     void leaveSession();  // back to the course page
@@ -282,7 +291,10 @@ private:
     bool hasMovedSince(int mark) const;
     void clearAll();
     void addNotification(AppNotification notification);
-    std::string getCourseName(int courseId) const;  // from My Courses, "" if not there
+    std::string getCourseName(int courseId) const;
+    // openSession's request: kOpenSession, or kJoinSession with the code
+    // typed earlier when the live session requires it. Fills `fields`.
+    QString openRequest(int sessionId, QJsonObject& fields) const;  // from My Courses, "" if not there
     // Educator in a live session: new names in a fresh participant list.
     void noticeNewParticipants(const std::vector<Participant>& before,
                                const std::vector<Participant>& after);
@@ -298,6 +310,7 @@ private:
     std::vector<Participant> participants;
     int participantsSessionId = 0;  // the session `participants` was last pushed for
     std::vector<AppNotification> notifications;  // newest first
+    std::map<int, QString> sessionCodes;  // session id -> code this user typed (this login)
     // (user id, course id) -> settings; only the ones changed from the defaults.
     std::map<std::pair<int, int>, NotificationSettings> notificationSettings;
     QPointer<QSettings> settingsStore;

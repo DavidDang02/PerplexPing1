@@ -397,7 +397,8 @@ bool AppModel::isCourseEducator(int courseId) const {
 
 // ================= Sessions [F2, F4] =================
 
-Result<OpenedSession> AppModel::startSession(int courseId, const std::string& name) {
+Result<OpenedSession> AppModel::startSession(int courseId, const std::string& name,
+                                             bool requiresCode) {
     if (!currentUser) {
         return Error::NotLoggedIn;
     }
@@ -422,7 +423,8 @@ Result<OpenedSession> AppModel::startSession(int courseId, const std::string& na
     }
 
     const std::string joinCode = makeFreeSessionCode();
-    Result<Session> sRes = db->createSession(courseId, currentUser->getId(), trimmed, joinCode, getNow());
+    Result<Session> sRes = db->createSession(courseId, currentUser->getId(), trimmed, joinCode, getNow(),
+                                             requiresCode);
     if (!sRes.isOk()) {
         return sRes.error;
     }
@@ -433,7 +435,7 @@ Result<OpenedSession> AppModel::startSession(int courseId, const std::string& na
     return OpenedSession{sRes.value, course, viewer, false};
 }
 
-Result<OpenedSession> AppModel::joinSession(const std::string& joinCode) {
+Result<OpenedSession> AppModel::joinSession(const std::string& joinCode, int courseId) {
     if (!currentUser) {
         return Error::NotLoggedIn;
     }
@@ -443,8 +445,8 @@ Result<OpenedSession> AppModel::joinSession(const std::string& joinCode) {
 
     const std::string code = Validation::trim(joinCode);
     Result<Session> sRes = db->findLiveSessionByJoinCode(code);
-    if (!sRes.isOk()) {
-        return Error::NoSuchSessionCode;
+    if (!sRes.isOk() || (courseId != 0 && sRes.value.getCourseId() != courseId)) {
+        return Error::NoSuchSessionCode;  // no such live session, or another course's
     }
 
     CourseRole role = db->getRole(sRes.value.getCourseId(), currentUser->getId());
@@ -481,6 +483,9 @@ Result<OpenedSession> AppModel::openSession(int sessionId) const {
 
     if (!Permissions::canOpenSession(viewer, rawRes.value)) {
         return Error::SessionNotPublished;  // a student, while it is in review (S12)
+    }
+    if (viewer.role != CourseRole::Educator && rawRes.value.isLive() && rawRes.value.requiresCode()) {
+        return Error::SessionCodeRequired;  // students type the code (joinSession)
     }
 
     Result<Session> full = db->loadSession(sessionId);

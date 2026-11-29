@@ -109,6 +109,12 @@ QString formatSessionRow(const SessionSummary& session) {
                    .arg(formatStatus(session.status));
 }
 
+QString formatLiveCounts(const Session& session) {
+  return QString("Lost: %1  ·  Questions: %2")
+      .arg(session.getPressCount())
+      .arg(session.getQuestionCount());
+}
+
 QString formatLiveStatus(const Session& session) {
   return QString("Live  ·  Lost: %1  ·  Questions: %2")
       .arg(session.getPressCount())
@@ -248,7 +254,7 @@ QString formatNotification(const AppNotification& notification) {
     case AppNotification::Kind::StudentJoinedSession:
       return student + " joined your live session " + session;
     case AppNotification::Kind::SessionPublished:
-      return session + " was published in " + course;
+      return "A new session was published in " + course + ": " + session;
     case AppNotification::Kind::QuestionAnswered: {
       QString question = QString::fromStdString(notification.questionText).simplified();
       if (question.size() > 60) {
@@ -346,9 +352,10 @@ QString getErrorText(Error error) {
     case Error::EmptySessionName:  return "Enter a session name.";
     case Error::SessionNameTooLong:
       return QString("Session names can be at most %1 characters.").arg(Validation::kMaxSessionNameLength);
-    case Error::NoSuchSessionCode: return "No live session has that code. It may have ended.";
+    case Error::NoSuchSessionCode: return "No live session in this course has that code. Check it, or it may have ended.";
     case Error::SessionNotEnded:   return "End the session first.";
     case Error::SessionNotPublished: return "Your instructor hasn't published this session yet.";
+    case Error::SessionCodeRequired: return "Your instructor requires the session code. Type the code shown in class.";
     case Error::SessionAlreadyPublished: return "This session is already published.";
     // ---- Inputs ----
     case Error::NotAStudent:       return "Only students can send I'm Lost or questions.";

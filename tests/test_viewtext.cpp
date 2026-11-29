@@ -60,9 +60,9 @@ TEST_CASE("ViewText: bell notifications") {
     CHECK(ViewText::formatNotification(n) == QString("bob joined your live session Lecture 1"));
 
     n.kind = AppNotification::Kind::SessionPublished;
-    CHECK(ViewText::formatNotification(n) == QString("Lecture 1 was published in CSCI 187"));
+    CHECK(ViewText::formatNotification(n) == QString("A new session was published in CSCI 187: Lecture 1"));
     n.courseName = "";
-    CHECK(ViewText::formatNotification(n) == QString("Lecture 1 was published in your course"));
+    CHECK(ViewText::formatNotification(n) == QString("A new session was published in your course: Lecture 1"));
 
     const auto now = Session::Clock::now();
     CHECK(ViewText::formatTimeAgo(now - std::chrono::seconds(20), now) == QString("Just now"));
@@ -104,6 +104,12 @@ TEST_CASE("ViewText: course and session cards") {
     session.lostCount = 0;
     session.questionCount = 0;
     CHECK(ViewText::formatSessionCardDetail(session) == when + "  ·  50 min");
+}
+
+TEST_CASE("ViewText: the educator's live counts have no \"Live\"") {
+    Session session(1, 1);
+    CHECK(ViewText::formatLiveCounts(session) == "Lost: 0  ·  Questions: 0");
+    CHECK(ViewText::formatLiveStatus(session) == "Live  ·  Lost: 0  ·  Questions: 0");  // students
 }
 
 TEST_CASE("ViewText: the nav bar's role view") {

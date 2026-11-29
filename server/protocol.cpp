@@ -108,6 +108,7 @@ QJsonObject toJson(const Session& session) {
     obj[Field::kStatus] = toText(session.getStatus());
     obj[Field::kCourseId] = session.getCourseId();
     obj[Field::kJoinCode] = QString::fromStdString(session.getJoinCode());
+    obj[Field::kRequiresCode] = session.requiresCode();
     if (session.isEnded()) {
         obj[Field::kEndTime] = toMs(session.getEndTime());
     }
@@ -262,6 +263,7 @@ QJsonObject toJson(const SessionSummary& s) {
     obj[Field::kLostCount] = s.lostCount;
     obj[Field::kQuestionCount] = s.questionCount;
     obj[Field::kHasRecording] = s.hasRecording;
+    obj[Field::kRequiresCode] = s.requiresCode;
     return obj;
 }
 
@@ -431,6 +433,7 @@ SessionSummary summaryFromJson(const QJsonObject& json) {
     s.lostCount = json[Field::kLostCount].toInt(0);
     s.questionCount = json[Field::kQuestionCount].toInt(0);
     s.hasRecording = json[Field::kHasRecording].toBool(false);
+    s.requiresCode = json[Field::kRequiresCode].toBool(false);
     return s;
 }
 
@@ -490,6 +493,7 @@ Session sessionFromJson(const QJsonObject& json) {
     session.setCourseId(json[Field::kCourseId].toInt(0));
     session.setName(json[Field::kName].toString().toStdString());
     session.setJoinCode(json[Field::kJoinCode].toString().toStdString());
+    session.setRequiresCode(json[Field::kRequiresCode].toBool(false));
     if (json[Field::kRecording].isObject()) {
         session.setRecording(recordingFromJson(json[Field::kRecording].toObject()));
     }

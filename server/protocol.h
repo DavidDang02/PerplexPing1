@@ -183,6 +183,7 @@ inline const QString kPublishedTime = QStringLiteral("publishedTime");
 inline const QString kLostCount = QStringLiteral("lostCount");
 inline const QString kQuestionCount = QStringLiteral("questionCount");
 inline const QString kHasRecording = QStringLiteral("hasRecording");
+inline const QString kRequiresCode = QStringLiteral("requiresCode");  // students must type the session code
 inline const QString kNewlyEnrolled = QStringLiteral("newlyEnrolled");
 inline const QString kCount = QStringLiteral("count");
 inline const QString kOk = QStringLiteral("ok");

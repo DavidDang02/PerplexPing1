@@ -2,7 +2,9 @@
 
 #include <chrono>
 
+#include <QClipboard>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QTimer>
 #include <QListWidget>
@@ -24,13 +26,27 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     titleLabel = makeHeading("");
     layout->addWidget(titleLabel);
 
-    codeLabel = new QLabel(this);
-    codeLabel->setAlignment(Qt::AlignCenter);
-    codeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    codeLabel->setStyleSheet(QString("font-size:%1pt; font-weight:700; padding:12px;"
-                                     " border:2px dashed palette(mid); border-radius:8px;")
-                                 .arg(UiFont::kBrand));
-    layout->addWidget(codeLabel);
+    // The session code, large for the board: one click copies it (like the
+    // course code on the course page).
+    codeButton = new QPushButton(this);
+    codeButton->setCursor(Qt::PointingHandCursor);
+    codeButton->setToolTip("Click to copy the session code");
+    codeButton->setStyleSheet(
+        QString("QPushButton { font-size:%1pt; font-weight:700; padding:12px;"
+                " border:2px dashed palette(mid); border-radius:8px; background: transparent; }"
+                "QPushButton:hover { border-style: solid; border-color: palette(highlight); }"
+                "QPushButton:pressed { background: palette(midlight); }")
+            .arg(UiFont::kBrand));
+    layout->addWidget(codeButton);
+    codeHint = new QLabel(this);
+    codeHint->setAlignment(Qt::AlignCenter);
+    codeHint->setStyleSheet("color: palette(placeholder-text);");
+    layout->addWidget(codeHint);
+    copiedTimer = new QTimer(this);
+    copiedTimer->setSingleShot(true);
+    copiedTimer->setInterval(1500);
+    connect(copiedTimer, &QTimer::timeout, this, &EducatorLivePage::showSessionCode);
+    connect(codeButton, &QPushButton::clicked, this, &EducatorLivePage::copySessionCode);
 
     statusLabel = new QLabel(this);
     statusLabel->setAlignment(Qt::AlignCenter);
@@ -108,8 +124,12 @@ void EducatorLivePage::refresh() {
         return;
     }
     titleLabel->setText(QString::fromStdString(session->getName()));
-    codeLabel->setText("Session code: " + QString::fromStdString(session->getJoinCode()));
-    statusLabel->setText(ViewText::formatLiveStatus(*session));
+    if (!copiedTimer->isActive()) {
+        showSessionCode();
+    }
+    codeHint->setText(QString("Students join with this. Click it to copy.") +
+                      (session->requiresCode() ? QString("  ·  Required to join.") : QString()));
+    statusLabel->setText(ViewText::formatLiveCounts(*session));
     const auto startMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         session->getStartTime().time_since_epoch());
     startedLabel->setText("Started at " +
@@ -129,6 +149,22 @@ void EducatorLivePage::refreshParticipants() {
         // Named in every course: anonymous only hides names from classmates (C7).
         participantList->addItem(QString::fromStdString(participant.name));
     }
+}
+
+void EducatorLivePage::showSessionCode() {
+    const auto& session = controller->getOpenSession();
+    const QString code = session ? QString::fromStdString(session->getJoinCode()) : QString();
+    codeButton->setText("Session code: " + code + "  ⧉");
+}
+
+void EducatorLivePage::copySessionCode() {
+    const auto& session = controller->getOpenSession();
+    if (!session || session->getJoinCode().empty()) {
+        return;
+    }
+    QGuiApplication::clipboard()->setText(QString::fromStdString(session->getJoinCode()));
+    codeButton->setText("Copied!  ✓");
+    copiedTimer->start();  // back to the code shortly
 }
 
 void EducatorLivePage::updateTimer() {

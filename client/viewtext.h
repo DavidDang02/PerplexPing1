@@ -49,6 +49,9 @@ QString formatSessionRow(const SessionSummary& session);
 
 // "Live  ·  Lost: 3  ·  Questions: 1"
 QString formatLiveStatus(const Session& session);
+// The educator's live page: "Lost: 3  ·  Questions: 1" (its timer already
+// says it's running).
+QString formatLiveCounts(const Session& session);
 
 // One row of My Courses: "CSCI 187  ·  Educator  ·  Course code K7M2QX"
 // or "CSCI 187  ·  Student".

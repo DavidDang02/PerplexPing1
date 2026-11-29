@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QGroupBox>
@@ -75,6 +76,9 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     startRow->addWidget(sessionNameEdit);
     startRow->addWidget(startButton);
     startLayout->addLayout(startRow);
+    requireCodeBox = new QCheckBox("Require the session code to join (students must be in class to see it)",
+                                   startBox);
+    startLayout->addWidget(requireCodeBox);
     startError = makeErrorLabel();
     startLayout->addWidget(startError);
     layout->addWidget(startBox);
@@ -92,11 +96,24 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     joinFont.setBold(true);
     joinButton->setFont(joinFont);
     liveLabel = new QLabel(this);
+    // The session code, when the educator requires it.
+    joinCodeEdit = new QLineEdit(this);
+    joinCodeEdit->setPlaceholderText("Session code");
+    joinCodeEdit->setMaxLength(6);
+    joinCodeEdit->setFixedWidth(220);
+    joinCodeEdit->setMinimumHeight(joinButton->minimumHeight());
+    QFont codeFont = joinCodeEdit->font();
+    codeFont.setPointSize(UiFont::kSubheading);
+    codeFont.setBold(true);
+    joinCodeEdit->setFont(codeFont);
+    joinRow->addWidget(joinCodeEdit);
     joinRow->addWidget(joinButton);
     joinRow->addSpacing(12);
     joinRow->addWidget(liveLabel);
     joinRow->addStretch();
     layout->addLayout(joinRow);
+    joinError = makeErrorLabel();
+    layout->addWidget(joinError);
 
     // ---- Past Sessions ----
     layout->addWidget(makeHeading("Past Sessions", UiFont::kSubheading));
@@ -124,7 +141,7 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
 
     auto start = [this] {
         clearError(startError);
-        this->controller->startSession(sessionNameEdit->text());
+        this->controller->startSession(sessionNameEdit->text(), requireCodeBox->isChecked());
     };
     connect(startButton, &QPushButton::clicked, this, start);
     connect(sessionNameEdit, &QLineEdit::returnPressed, this, start);
@@ -133,6 +150,7 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     // Double-click (or Enter on) a card to open it.
     connect(sessionList, &QListWidget::itemActivated, this, &CoursePage::openSelected);
     connect(joinButton, &QPushButton::clicked, this, &CoursePage::joinLiveSession);
+    connect(joinCodeEdit, &QLineEdit::returnPressed, this, &CoursePage::joinLiveSession);
     connect(sessionList, &QListWidget::currentRowChanged, this, [this](int row) {
         renameButton->setEnabled(row >= 0);
         deleteButton->setEnabled(row >= 0);
@@ -171,6 +189,8 @@ void CoursePage::refresh() {
         const QSignalBlocker block(searchEdit);
         searchEdit->clear();
         sessionNameEdit->clear();
+        joinCodeEdit->clear();
+        requireCodeBox->setChecked(false);
         clearErrors();
     }
 
@@ -211,6 +231,9 @@ void CoursePage::refresh() {
 bool CoursePage::showError(const QString& request, Error error) {
     if (request == Request::kStartSession) {
         setError(startError, error);
+    } else if (request == Request::kJoinSession ||
+               (request == Request::kOpenSession && error == Error::SessionCodeRequired)) {
+        setError(joinError, error);
     } else if (request == Request::kOpenSession || request == Request::kRenameSession ||
                request == Request::kDeleteSession) {
         setError(sessionError, error);
@@ -247,18 +270,35 @@ void CoursePage::refreshLiveSession(const CourseDetail& detail) {
     const auto live = std::find_if(detail.sessions.begin(), detail.sessions.end(),
                                    [](const SessionSummary& s) { return s.isLive(); });
     liveSessionId = live != detail.sessions.end() ? live->id : 0;
+    // A student types the code when the educator requires it (once: the app
+    // remembers it).
+    needsCode = liveSessionId != 0 && live->requiresCode &&
+                controller->getRole() != CourseRole::Educator &&
+                !controller->knowsSessionCode(liveSessionId);
     // Redrawn each time so it follows light / dark mode.
     joinButton->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
-                                     joinButton->iconSize().width(), devicePixelRatioF()));
+                                            joinButton->iconSize().width(), devicePixelRatioF()));
     joinButton->setEnabled(liveSessionId != 0);
     joinButton->setText(liveSessionId != 0 ? "Join" : "No live session");
-    liveLabel->setText(liveSessionId != 0 ? ViewText::formatLiveSessionLabel(*live) : QString());
+    joinCodeEdit->setVisible(needsCode);
+    if (!needsCode) {
+        joinCodeEdit->clear();
+    }
+    liveLabel->setText(liveSessionId == 0 ? QString()
+                       : ViewText::formatLiveSessionLabel(*live) +
+                             (needsCode ? QString("\nType the session code shown in class to join.")
+                                        : QString()));
     liveLabel->setVisible(liveSessionId != 0);
 }
 
 void CoursePage::joinLiveSession() {
-    if (liveSessionId != 0) {
-        clearError(sessionError);
+    if (liveSessionId == 0) {
+        return;
+    }
+    clearError(joinError);
+    if (needsCode) {
+        controller->joinSession(joinCodeEdit->text());  // the server checks it's this course's
+    } else {
         controller->openSession(liveSessionId);
     }
 }

@@ -9,8 +9,9 @@
 //   | [Save Settings]               [Delete Course...] |
 //   | ------------------------------------------------ |
 //   | Notifications                                    |
-//   | [x] Session posted                               |
-//   | [x] Your questions answered                      |
+//   | [x] Session published               (students)   |
+//   | [x] Your questions answered         (students)   |
+//   | [x] Student joined                  (educator)   |
 //   +--------------------------------------------------+
 //
 // Course settings are saved with Save Settings (the server checks the
@@ -69,4 +70,5 @@ private:
 
     QCheckBox* sessionPostedBox;
     QCheckBox* answeredBox;
+    QCheckBox* joinedBox;       // educator: students joining the live session
 };

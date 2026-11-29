@@ -1,6 +1,7 @@
 // VIEW: one course (AppController::Page::Course). Everyone sees:
 //   * Join Live Session: a Join button for the course's live session, or a
-//     greyed-out "No live session" when there isn't one,
+//     greyed-out "No live session" when there isn't one. If the educator
+//     requires the session code, a student types it next to Join,
 //   * Past Sessions: the ended ones as cards (with a search box); double-
 //     click one to open it.
 // The course's educator also sees the
@@ -12,6 +13,7 @@
 
 #include "basepage.h"
 
+class QCheckBox;
 class QGroupBox;
 class QLineEdit;
 class CardList;
@@ -48,11 +50,15 @@ private:
 
     QGroupBox* startBox;
     QLineEdit* sessionNameEdit;
+    QCheckBox* requireCodeBox;  // students must type the session code to join
     QLabel* startError;
 
     QPushButton* joinButton;   // "Join", or greyed-out "No live session"
     QLabel* liveLabel;         // the live session's name and start time
     int liveSessionId = 0;     // what Join opens (0 = none)
+    bool needsCode = false;    // Join sends the typed code (joinSession), not openSession
+    QLineEdit* joinCodeEdit;   // the session code, shown only when needsCode
+    QLabel* joinError;
 
     QLineEdit* searchEdit;
     CardList* sessionList;

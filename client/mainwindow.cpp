@@ -1,5 +1,7 @@
 #include "mainwindow.h"
 
+#include <QPushButton>
+#include <QResizeEvent>
 #include <QVBoxLayout>
 
 #include "coursepage.h"
@@ -10,6 +12,7 @@
 #include "protocol.h"
 #include "sessionviewerpage.h"
 #include "studentlivepage.h"
+#include "uifonts.h"
 #include "viewtext.h"
 
 namespace {
@@ -87,8 +90,45 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
             bannerDelay->start();
         }
     });
+    // ---- Full-window message when the educator ends the session ----
+    endedOverlay = new QFrame(this);
+    endedOverlay->setObjectName("EndedOverlay");
+    endedOverlay->setAutoFillBackground(true);
+    endedOverlay->setStyleSheet("#EndedOverlay { background-color: palette(window); }");
+    auto* overlayLayout = new QVBoxLayout(endedOverlay);
+    overlayLayout->setSpacing(32);
+    overlayLayout->addStretch(1);
+    auto* endedLabel = new QLabel("Your educator has ended the session", endedOverlay);
+    endedLabel->setAlignment(Qt::AlignCenter);
+    endedLabel->setWordWrap(true);
+    QFont endedFont = endedLabel->font();
+    endedFont.setPointSize(40);
+    endedFont.setBold(true);
+    endedLabel->setFont(endedFont);
+    overlayLayout->addWidget(endedLabel);
+    auto* endedHint = new QLabel("It will be in Past Sessions once your educator publishes it.", endedOverlay);
+    endedHint->setAlignment(Qt::AlignCenter);
+    endedHint->setStyleSheet("color: palette(placeholder-text);");
+    overlayLayout->addWidget(endedHint);
+    auto* continueButton = new QPushButton("Continue", endedOverlay);
+    continueButton->setObjectName("ContinueButton");
+    continueButton->setCursor(Qt::PointingHandCursor);
+    continueButton->setMinimumSize(360, 96);
+    continueButton->setStyleSheet(
+        QString("#ContinueButton { font-size:%1pt; font-weight:700; color: palette(highlighted-text);"
+                " background-color: palette(highlight); border: none; border-radius: 12px; }"
+                "#ContinueButton:hover { background-color: palette(dark); }")
+            .arg(UiFont::kHeading));
+    overlayLayout->addWidget(continueButton, 0, Qt::AlignHCenter);
+    overlayLayout->addStretch(1);
+    endedOverlay->hide();
+    connect(continueButton, &QPushButton::clicked, endedOverlay, &QWidget::hide);
+
     connect(controller, &AppController::notice, this, [this](AppController::Notice notice) {
         status->setText(ViewText::getNoticeText(notice));
+        if (notice == AppController::Notice::SessionEndedByEducator) {
+            showSessionEnded();
+        }
     });
     connect(controller, &AppController::requestFailed, this, [this](const QString& request, Error error) {
         if (request == Protocol::Request::kLogin || request == Protocol::Request::kRegister) {
@@ -131,9 +171,24 @@ void MainWindow::showPage(AppController::Page page) {
     navBar->setVisible(page != AppController::Page::Login);
     navBar->refresh();
     if (page == AppController::Page::Login) {
+        endedOverlay->hide();  // logged out meanwhile
         loginPage->clearFields();
         setWindowTitle("PerplexPing");
     }
+}
+
+void MainWindow::showSessionEnded() {
+    endedOverlay->setGeometry(rect());
+    endedOverlay->raise();
+    endedOverlay->show();
+    if (auto* button = endedOverlay->findChild<QPushButton*>("ContinueButton")) {
+        button->setFocus();  // Enter or Space continues
+    }
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    QMainWindow::resizeEvent(event);
+    endedOverlay->setGeometry(rect());
 }
 
 BasePage* MainWindow::currentPage() const {

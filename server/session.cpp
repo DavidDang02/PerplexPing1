@@ -65,6 +65,8 @@ void Session::setName(const std::string& name) { this->name = name; }
 
 const std::string& Session::getJoinCode() const { return this->joinCode; }
 void Session::setJoinCode(const std::string& code) { this->joinCode = code; }
+bool Session::requiresCode() const { return this->codeRequired; }
+void Session::setRequiresCode(bool required) { this->codeRequired = required; }
 
 Session::Clock::time_point Session::getStartTime() const { return this->startTime; }
 

@@ -567,3 +567,45 @@ TEST_CASE("A v2 file from before the Panopto folder column gets it added, rows k
     CHECK_FALSE(db.setPanoptoFolder(courseId, std::string(65, 'a')).isOk());
 }
 }
+
+TEST_CASE("A v2 file from before \"require the session code\" gets the column, rows kept") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath("older2.db");
+    int sessionId = 0;
+    int courseId = 0;
+    int profId = 0;
+    {
+        Database db(path);
+        REQUIRE(db.open().isOk());
+        const auto prof = db.createUser("prof", "prof@scu.edu", "h", "s", 1, system_clock::now());
+        REQUIRE(prof.isOk());
+        profId = prof.value.getId();
+        const auto course = db.createCourse("CSCI 187", "K7M2QX", false, true, profId, system_clock::now());
+        REQUIRE(course.isOk());
+        courseId = course.value.getId();
+        sessionId = db.createSession(courseId, profId, "Lecture 1", "123456", system_clock::now()).value.getId();
+        REQUIRE(db.setSessionEnd(sessionId, system_clock::now()).isOk());
+    }
+    {
+        // Make it look like a file from Nov 27: no requires_code column.
+        QSqlDatabase raw = QSqlDatabase::addDatabase("QSQLITE", "older-file-2");
+        raw.setDatabaseName(path);
+        REQUIRE(raw.open());
+        QSqlQuery q(raw);
+        REQUIRE(q.exec("ALTER TABLE Sessions DROP COLUMN requires_code;"));
+        raw.close();
+    }
+    QSqlDatabase::removeDatabase("older-file-2");
+
+    Database db(path);
+    REQUIRE(db.open().isOk());
+    const auto loaded = db.getSession(sessionId);
+    REQUIRE(loaded.isOk());
+    CHECK(loaded.value.getName() == "Lecture 1");
+    CHECK_FALSE(loaded.value.requiresCode());  // old sessions: no code needed
+    const auto fresh = db.createSession(courseId, profId, "Lecture 2", "654321", system_clock::now(), true);
+    REQUIRE(fresh.isOk());
+    CHECK(db.getSession(fresh.value.getId()).value.requiresCode());
+    CHECK(db.listSessionsForCourse(courseId).value.front().requiresCode);
+}

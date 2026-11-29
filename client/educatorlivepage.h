@@ -10,6 +10,7 @@
 #include "basepage.h"
 
 class QListWidget;
+class QPushButton;
 class QTimer;
 class TimelineWidget;
 
@@ -29,9 +30,13 @@ protected:
 private:
     void refreshParticipants();
     void updateTimer();  // the elapsed time since the session started
+    void showSessionCode();  // the code button's normal text
+    void copySessionCode();  // to the clipboard, then "Copied!" for a moment
 
     QLabel* titleLabel;
-    QLabel* codeLabel;
+    QPushButton* codeButton;  // "Session code: 482913  ⧉"; a click copies the code
+    QLabel* codeHint;         // "Click it to copy", and whether it's required to join
+    QTimer* copiedTimer;      // puts the button's text back after "Copied!"
     QLabel* statusLabel;
     TimelineWidget* timeline;
     QLabel* participantsLabel;

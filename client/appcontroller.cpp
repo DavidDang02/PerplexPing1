@@ -154,6 +154,7 @@ void AppController::clearAll() {
     unansweredOnly = false;
     rememberedName.clear();
     rememberedPassword.clear();
+    sessionCodes.clear();
     if (!notifications.empty()) {
         notifications.clear();
         emit notificationsChanged();
@@ -184,6 +185,8 @@ NotificationSettings AppController::getNotificationSettings(int courseId) const 
             settingsStore->value(settingsKey(user->getId(), courseId, "sessionPublished"), true).toBool();
         settings.questionAnswered =
             settingsStore->value(settingsKey(user->getId(), courseId, "questionAnswered"), true).toBool();
+        settings.studentJoinedSession =
+            settingsStore->value(settingsKey(user->getId(), courseId, "studentJoinedSession"), true).toBool();
     }
     return settings;
 }
@@ -198,6 +201,8 @@ void AppController::setNotificationSettings(int courseId, NotificationSettings s
                                 settings.sessionPublished);
         settingsStore->setValue(settingsKey(user->getId(), courseId, "questionAnswered"),
                                 settings.questionAnswered);
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "studentJoinedSession"),
+                                settings.studentJoinedSession);
     }
     emit stateChanged();
 }
@@ -263,6 +268,9 @@ std::string AppController::getCourseName(int courseId) const {
 void AppController::noticeNewParticipants(const std::vector<Participant>& before,
                                           const std::vector<Participant>& after) {
     if (!session) {
+        return;
+    }
+    if (!getNotificationSettings(session->getCourseId()).studentJoinedSession) {
         return;
     }
     AppNotification base;
@@ -348,7 +356,9 @@ void AppController::reloadSession() {
         return;
     }
     const int sessionId = session->getId();
-    request(Request::kOpenSession, {{Field::kSessionId, sessionId}},
+    QJsonObject fields;
+    const QString type = openRequest(sessionId, fields);
+    request(type, fields,
         [this, sessionId](const QJsonObject& data) {
             if (session && session->getId() == sessionId) {
                 setSessionFromJson(data);
@@ -358,7 +368,8 @@ void AppController::reloadSession() {
         [this, sessionId](Error error) {
             // E.g. a student, after the educator ended it (now in review).
             if (session && session->getId() == sessionId &&
-                (error == Error::SessionNotPublished || error == Error::NoSuchSession)) {
+                (error == Error::SessionNotPublished || error == Error::NoSuchSession ||
+                 error == Error::NoSuchSessionCode)) {
                 session.reset();
                 participants.clear();
                 participantsSessionId = 0;
@@ -531,11 +542,13 @@ void AppController::setSessionSearch(const QString& query) {
 
 // ================= Sessions =================
 
-void AppController::startSession(const QString& name) {
+void AppController::startSession(const QString& name, bool requiresCode) {
     if (!course) {
         return;
     }
-    request(Request::kStartSession, {{Field::kCourseId, course->course.getId()}, {Field::kName, name}},
+    request(Request::kStartSession,
+        {{Field::kCourseId, course->course.getId()}, {Field::kName, name},
+         {Field::kRequiresCode, requiresCode}},
         [this](const QJsonObject& data) {
             setSessionFromJson(data);
             participants.clear();
@@ -548,12 +561,18 @@ void AppController::startSession(const QString& name) {
 
 void AppController::joinSession(const QString& sessionCode) {
     const int mark = ++navigation;
-    request(Request::kJoinSession, {{Field::kJoinCode, sessionCode.trimmed()}},
-        [this, mark](const QJsonObject& data) {
+    const QString code = sessionCode.trimmed();
+    QJsonObject fields{{Field::kJoinCode, code}};
+    if (course) {
+        fields[Field::kCourseId] = course->course.getId();  // must be this course's live session
+    }
+    request(Request::kJoinSession, fields,
+        [this, mark, code](const QJsonObject& data) {
             if (hasMovedSince(mark)) {
                 return;
             }
             setSessionFromJson(data);
+            sessionCodes[session->getId()] = code;  // to come back without typing it
             const int courseId = session->getCourseId();
             refreshCourses();  // joining by session code may have enrolled them
             // The page depends on the role in that course: load it first.
@@ -568,9 +587,32 @@ void AppController::joinSession(const QString& sessionCode) {
         });
 }
 
+bool AppController::knowsSessionCode(int sessionId) const {
+    return sessionCodes.count(sessionId) > 0;
+}
+
+QString AppController::openRequest(int sessionId, QJsonObject& fields) const {
+    // A live session that requires its code: send the code typed earlier.
+    bool live = session && session->getId() == sessionId && session->isLive() && session->requiresCode();
+    if (course) {
+        for (const SessionSummary& s : course->sessions) {
+            live = live || (s.id == sessionId && s.isLive() && s.requiresCode);
+        }
+    }
+    const auto known = sessionCodes.find(sessionId);
+    if (live && known != sessionCodes.end() && getRole() != CourseRole::Educator) {
+        fields = {{Field::kJoinCode, known->second}};
+        return Request::kJoinSession;
+    }
+    fields = {{Field::kSessionId, sessionId}};
+    return Request::kOpenSession;
+}
+
 void AppController::openSession(int sessionId) {
     const int mark = ++navigation;
-    request(Request::kOpenSession, {{Field::kSessionId, sessionId}}, [this, mark](const QJsonObject& data) {
+    QJsonObject fields;
+    const QString type = openRequest(sessionId, fields);
+    request(type, fields, [this, mark](const QJsonObject& data) {
         if (hasMovedSince(mark)) {
             return;
         }
@@ -599,7 +641,8 @@ void AppController::openSession(int sessionId) {
         // Ended (students can't open it in review) or deleted, e.g. while
         // this app was offline: leave it instead of showing a dead page.
         if (!hasMovedSince(mark) && isOpen(sessionId) &&
-            (error == Error::SessionNotPublished || error == Error::NoSuchSession)) {
+            (error == Error::SessionNotPublished || error == Error::NoSuchSession ||
+             error == Error::NoSuchSessionCode)) {
             session.reset();
             participants.clear();
             participantsSessionId = 0;

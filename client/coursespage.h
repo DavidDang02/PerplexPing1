@@ -1,7 +1,7 @@
 // VIEW: My Courses (AppController::Page::Courses), shown right after logging
 // in. Lists the user's courses (as educator or student), opens one, joins a
-// course by its course code, joins a live session by its session code,
-// and creates a course. Account Management and Log Out are in the NavBar's
+// course by its course code, and creates a course. A live session is joined
+// from its course page (CoursePage). Account Management and Log Out are in the NavBar's
 // user menu.
 
 #pragma once
@@ -35,10 +35,7 @@ private:
 
     QLineEdit* courseCodeEdit;
     QPushButton* joinCourseButton = nullptr;   // with the join icon
-    QPushButton* joinSessionButton = nullptr;
     QLabel* joinCourseError;
-    QLineEdit* sessionCodeEdit;
-    QLabel* joinSessionError;
 
     QLineEdit* newCourseEdit;
     QCheckBox* anonymousBox;

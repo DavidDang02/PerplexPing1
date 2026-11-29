@@ -120,6 +120,8 @@ bool hasRequiredFields(const QString& type, const QJsonObject& request) {
     };
     static const QList<QPair<QString, char>> optional = {
         {Field::kAnonymous, 'b'}, {Field::kQuestionsShared, 'b'}, {Field::kSource, 's'},
+        {Field::kRequiresCode, 'b'},  // startSession
+        {Field::kCourseId, 'i'},      // joinSession: the code must be this course's
     };
     auto isType = [](const QJsonValue& value, char kind) {
         switch (kind) {
@@ -314,7 +316,8 @@ void PerplexServer::registerHandlers() {
             const int courseId = request[Protocol::Field::kCourseId].toInt();
             const QString name = request[Protocol::Field::kName].toString();
 
-            Result<OpenedSession> res = state.model->startSession(courseId, name.toStdString());
+            Result<OpenedSession> res = state.model->startSession(
+                courseId, name.toStdString(), request[Protocol::Field::kRequiresCode].toBool(false));
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;
@@ -328,7 +331,8 @@ void PerplexServer::registerHandlers() {
     handlers_.insert(Protocol::Request::kJoinSession,
         [this](QWebSocket* client, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
             const QString code = request[Protocol::Field::kJoinCode].toString();
-            Result<OpenedSession> res = state.model->joinSession(code.toStdString());
+            Result<OpenedSession> res = state.model->joinSession(
+                code.toStdString(), request[Protocol::Field::kCourseId].toInt(0));
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;

@@ -30,7 +30,7 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     emptyLabel->setWordWrap(true);
     layout->addWidget(emptyLabel);
 
-    // ---- Join a course / join a live session ----
+    // ---- Join a course (a live session is joined from its course page) ----
     auto* joinRow = new QHBoxLayout;
 
     auto* joinCourseBox = new QGroupBox("Join a course", this);
@@ -46,24 +46,10 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     joinCourseLayout->addWidget(joinCourseError);
     joinRow->addWidget(joinCourseBox);
 
-    auto* joinSessionBox = new QGroupBox("Join a live session", this);
-    auto* joinSessionLayout = new QVBoxLayout(joinSessionBox);
-    auto* joinSessionRow = new QHBoxLayout;
-    sessionCodeEdit = new QLineEdit(joinSessionBox);
-    sessionCodeEdit->setPlaceholderText("Session code, e.g. 482913");
-    joinSessionButton = new QPushButton("Join Session", joinSessionBox);
-    joinSessionRow->addWidget(sessionCodeEdit);
-    joinSessionRow->addWidget(joinSessionButton);
-    joinSessionLayout->addLayout(joinSessionRow);
-    joinSessionError = makeErrorLabel();
-    joinSessionLayout->addWidget(joinSessionError);
-    joinRow->addWidget(joinSessionBox);
     layout->addLayout(joinRow);
-    for (QPushButton* button : {joinCourseButton, joinSessionButton}) {
-        const int iconSize = QFontMetrics(button->font()).height();
-        button->setIconSize(QSize(iconSize, iconSize));
-        button->setCursor(Qt::PointingHandCursor);
-    }
+    const int iconSize = QFontMetrics(joinCourseButton->font()).height();
+    joinCourseButton->setIconSize(QSize(iconSize, iconSize));
+    joinCourseButton->setCursor(Qt::PointingHandCursor);
     updateIcons();
 
     // ---- Create a course ----
@@ -98,13 +84,6 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     };
     connect(joinCourseButton, &QPushButton::clicked, this, joinCourse);
     connect(courseCodeEdit, &QLineEdit::returnPressed, this, joinCourse);
-
-    auto joinSession = [this] {
-        clearError(joinSessionError);
-        this->controller->joinSession(sessionCodeEdit->text());
-    };
-    connect(joinSessionButton, &QPushButton::clicked, this, joinSession);
-    connect(sessionCodeEdit, &QLineEdit::returnPressed, this, joinSession);
 
     auto create = [this] {
         clearError(createError);
@@ -142,8 +121,6 @@ void CoursesPage::refresh() {
 bool CoursesPage::showError(const QString& request, Error error) {
     if (request == Request::kJoinCourse) {
         setError(joinCourseError, error);
-    } else if (request == Request::kJoinSession) {
-        setError(joinSessionError, error);
     } else if (request == Request::kCreateCourse) {
         setError(createError, error);
     } else {
@@ -165,11 +142,6 @@ void CoursesPage::onNotice(AppController::Notice notice) {
             courseCodeEdit->clear();
             clearError(joinCourseError);
             break;
-        case N::SessionJoined:
-        case N::EducatorJoined:
-            sessionCodeEdit->clear();
-            clearError(joinSessionError);
-            break;
         case N::CourseCreated:
             newCourseEdit->clear();
             anonymousBox->setChecked(false);
@@ -180,7 +152,6 @@ void CoursesPage::onNotice(AppController::Notice notice) {
         case N::AccountDeleted:
         case N::LoggedOutElsewhere:
             courseCodeEdit->clear();
-            sessionCodeEdit->clear();
             newCourseEdit->clear();
             clearErrors();
             break;
@@ -197,11 +168,10 @@ void CoursesPage::changeEvent(QEvent* event) {
 }
 
 void CoursesPage::updateIcons() {
-    if (!joinCourseButton || !joinSessionButton) {
+    if (!joinCourseButton) {
         return;  // still being built
     }
-    for (QPushButton* button : {joinCourseButton, joinSessionButton}) {
-        button->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
-                                            button->iconSize().width(), devicePixelRatioF()));
-    }
+    joinCourseButton->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
+                                                   joinCourseButton->iconSize().width(),
+                                                   devicePixelRatioF()));
 }

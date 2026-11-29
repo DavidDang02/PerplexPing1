@@ -166,16 +166,22 @@ public:
 
     // [F2] S1-S4. Starts a live session now with a fresh 6-digit code.
     // CourseHasLiveSession if the course already has one (S3).
-    Result<OpenedSession> startSession(int courseId, const std::string& name);
+    // `requiresCode`: while live, students join only by typing its code.
+    Result<OpenedSession> startSession(int courseId, const std::string& name,
+                                       bool requiresCode = false);
 
     // [F2] S5. Finds the LIVE session with this code; enrolls the user in
     // its course as a student if they aren't a member yet; then like openSession.
-    Result<OpenedSession> joinSession(const std::string& joinCode);
+    // `courseId` (if not 0, the app sends the open course's): the code must
+    // be this course's live session's, else NoSuchSessionCode.
+    Result<OpenedSession> joinSession(const std::string& joinCode, int courseId = 0);
 
     // [F2] S6, S12. Educators: any session. Students: live or published
     // ones (SessionNotPublished while in review). This is also how an app
     // reloads a session after it changed status or after the course's
     // toggles changed (C7).
+    // SessionCodeRequired: a student, and the session is live and requires
+    // its code (join with joinSession instead).
     Result<OpenedSession> openSession(int sessionId) const;
 
     // [F2] S7. Live -> in review. Returns the session's raw details (no

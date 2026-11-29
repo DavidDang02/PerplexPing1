@@ -822,6 +822,73 @@ TEST_CASE("E2E: an anonymous course still lists everyone by name (anonymous is f
     CHECK(waitFor([&] { return membersOf(*l.prof) == all; }));
 }
 
+TEST_CASE("E2E: a session that requires its code: students type it on the course page, once") {
+    Lecture l;
+    App& prof = *l.prof;
+    const QString courseCode = QString::fromStdString(prof->getOpenCourse()->course.getJoinCode());
+    prof->endSession();
+    REQUIRE(waitFor([&] { return prof->getPage() == Page::SessionViewer; }));
+    prof->leaveSession();
+    REQUIRE(waitFor([&] { return prof->getPage() == Page::Course; }));
+    prof->startSession(QStringLiteral("Lecture 2"), /*requiresCode=*/true);
+    REQUIRE(waitFor([&] { return prof->getPage() == Page::EducatorLive; }));
+    CHECK(prof.open().requiresCode());
+    const int sessionId = prof.open().getId();
+    const QString code = QString::fromStdString(prof.open().getJoinCode());
+
+    App cat(l.server.port);
+    cat.signUp(QStringLiteral("cat"));
+    cat->joinCourse(courseCode);
+    REQUIRE(waitFor([&] { return cat->getPage() == Page::Course; }));
+    const auto liveSummary = [&]() -> const SessionSummary* {
+        for (const SessionSummary& s : cat->getOpenCourse()->sessions) {
+            if (s.isLive()) return &s;
+        }
+        return nullptr;
+    };
+    REQUIRE(liveSummary());
+    CHECK(liveSummary()->requiresCode);
+    CHECK_FALSE(cat->knowsSessionCode(sessionId));
+
+    cat->openSession(sessionId);
+    CHECK(cat.failure(Request::kOpenSession) == Error::SessionCodeRequired);
+    CHECK(cat->getPage() == Page::Course);
+    cat->joinSession(QStringLiteral("000000"));
+    CHECK(cat.failure(Request::kJoinSession) == Error::NoSuchSessionCode);
+    cat->joinSession(code);
+    REQUIRE(waitFor([&] { return cat->getPage() == Page::StudentLive; }));
+    CHECK(cat->knowsSessionCode(sessionId));
+
+    // Back to the course and in again: the app sends the code it remembers.
+    cat->leaveSession();
+    REQUIRE(waitFor([&] { return cat->getPage() == Page::Course; }));
+    cat->openSession(sessionId);
+    REQUIRE(waitFor([&] { return cat->getPage() == Page::StudentLive; }));
+    cat->pressLost();
+    CHECK(waitFor([&] { return prof.open().getPressCount() == 1; }));
+}
+
+TEST_CASE("E2E: the educator can turn off \"students joining your live session\"") {
+    Lecture l;
+    App& prof = *l.prof;
+    const int courseId = prof->getOpenCourse()->course.getId();
+    REQUIRE(waitFor([&] { return countKind(prof.controller, Kind::StudentJoinedSession) == 2; }));
+
+    NotificationSettings settings = prof->getNotificationSettings(courseId);
+    settings.studentJoinedSession = false;
+    prof->setNotificationSettings(courseId, settings);
+    CHECK_FALSE(prof->getNotificationSettings(courseId).studentJoinedSession);
+    CHECK(prof->getNotificationSettings(courseId).sessionPublished);  // the others stay on
+
+    // ana leaves and comes back: not in the bell this time.
+    (*l.ana)->leaveSession();
+    REQUIRE(waitFor([&] { return prof->getParticipants().size() == 1; }));
+    (*l.ana)->joinSession(l.sessionCode);
+    REQUIRE(waitFor([&] { return prof->getParticipants().size() == 2; }));
+    settle(300);
+    CHECK(countKind(prof.controller, Kind::StudentJoinedSession) == 2);
+}
+
 TEST_CASE("E2E: in an anonymous course the bell still names who joined (the educator sees names)") {
     Lecture l(/*anonymous=*/true);
     REQUIRE(waitFor([&] { return (*l.prof)->getNotifications().size() == 4; }));

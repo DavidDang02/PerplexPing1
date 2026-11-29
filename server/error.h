@@ -62,6 +62,7 @@ enum class Error {
     SessionNotEnded,      // still live: A1 (answer), I7 (moderate), R1 (recording), S9 (delete), S11 (publish)
     SessionNotPublished,  // S12: a student asked for a session that is still in review
     SessionAlreadyPublished,  // S11
+    SessionCodeRequired,  // the educator requires the session code to join (joinSession)
 
     // ---- Inputs (I rules) ----
     NotAStudent,  // I1: educators don't send inputs
