@@ -162,6 +162,46 @@ void AppController::clearAll() {
 
 // ================= Notifications =================
 
+namespace {
+QString settingsKey(int userId, int courseId, const char* name) {
+    return QString("notifications/user%1/course%2/%3").arg(userId).arg(courseId).arg(name);
+}
+}  // namespace
+
+void AppController::setSettingsStore(QSettings* store) { settingsStore = store; }
+
+NotificationSettings AppController::getNotificationSettings(int courseId) const {
+    if (!user) {
+        return {};
+    }
+    const auto it = notificationSettings.find({user->getId(), courseId});
+    if (it != notificationSettings.end()) {
+        return it->second;
+    }
+    NotificationSettings settings;
+    if (settingsStore) {
+        settings.sessionPublished =
+            settingsStore->value(settingsKey(user->getId(), courseId, "sessionPublished"), true).toBool();
+        settings.questionAnswered =
+            settingsStore->value(settingsKey(user->getId(), courseId, "questionAnswered"), true).toBool();
+    }
+    return settings;
+}
+
+void AppController::setNotificationSettings(int courseId, NotificationSettings settings) {
+    if (!user || settings == getNotificationSettings(courseId)) {
+        return;
+    }
+    notificationSettings[{user->getId(), courseId}] = settings;
+    if (settingsStore) {
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "sessionPublished"),
+                                settings.sessionPublished);
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "questionAnswered"),
+                                settings.questionAnswered);
+    }
+    emit stateChanged();
+}
+
 void AppController::markNotificationsRead() {
     bool changed = false;
     for (AppNotification& n : notifications) {
@@ -251,6 +291,7 @@ void AppController::setCourseDetail(const QJsonObject& data) {
     CourseDetail detail;
     detail.course = courseFromJson(data);
     detail.sessions = summariesFromJson(data[Field::kSessions].toArray());
+    detail.members = membersFromJson(data[Field::kMembers].toArray());
     course = std::move(detail);
 }
 
@@ -973,12 +1014,27 @@ void AppController::onPush(const QJsonObject& push) {
         n.studentName = push[Field::kName].toString().toStdString();
         addNotification(n);
     } else if (type == Reply::kSessionPublished) {
+        if (!getNotificationSettings(courseId).sessionPublished) {
+            return;
+        }
         AppNotification n;
         n.kind = AppNotification::Kind::SessionPublished;
         n.courseId = courseId;
         n.sessionId = sessionId;
         n.courseName = getCourseName(courseId);
         n.sessionName = push[Field::kName].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kQuestionAnswered) {
+        if (!getNotificationSettings(courseId).questionAnswered) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::QuestionAnswered;
+        n.courseId = courseId;
+        n.sessionId = sessionId;
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        n.questionText = push[Field::kText].toString().toStdString();
         addNotification(n);
     } else if (type == Reply::kLoggedOut) {
         // This account was deleted on another device.

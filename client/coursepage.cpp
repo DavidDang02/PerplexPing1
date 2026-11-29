@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include <QCheckBox>
 #include <QIcon>
 #include <QPainter>
 #include <QPainterPath>
@@ -144,30 +143,6 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     sessionError = makeErrorLabel();
     layout->addWidget(sessionError);
 
-    // ---- Course settings (educator) ----
-    settingsBox = new QGroupBox("Course settings", this);
-    auto* settingsLayout = new QVBoxLayout(settingsBox);
-    courseNameEdit = new QLineEdit(settingsBox);
-    courseNameEdit->setPlaceholderText("Course name");
-    settingsLayout->addWidget(courseNameEdit);
-    anonymousBox = new QCheckBox("Anonymous: hide students' names from other students (you still see them)", settingsBox);
-    sharedBox = new QCheckBox("Questions shared: once published, students see everyone's questions",
-                              settingsBox);
-    settingsLayout->addWidget(anonymousBox);
-    settingsLayout->addWidget(sharedBox);
-    auto* settingsButtons = new QHBoxLayout;
-    auto* saveButton = new QPushButton("Save Settings", settingsBox);
-    auto* deleteCourseButton = new QPushButton("Delete Course…", settingsBox);
-    deleteCourseButton->setStyleSheet(UiStyle::kDangerButton);  // like Log Out
-    deleteCourseButton->setCursor(Qt::PointingHandCursor);
-    settingsButtons->addWidget(saveButton);
-    settingsButtons->addStretch();
-    settingsButtons->addWidget(deleteCourseButton);
-    settingsLayout->addLayout(settingsButtons);
-    settingsError = makeErrorLabel();
-    settingsLayout->addWidget(settingsError);
-    layout->addWidget(settingsBox);
-
     // ---- Wiring ----
 
     auto start = [this] {
@@ -187,21 +162,6 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     });
     connect(renameButton, &QPushButton::clicked, this, &CoursePage::renameSelected);
     connect(deleteButton, &QPushButton::clicked, this, &CoursePage::deleteSelected);
-
-    connect(saveButton, &QPushButton::clicked, this, [this] {
-        clearError(settingsError);
-        this->controller->updateCourse(courseNameEdit->text(), anonymousBox->isChecked(),
-                                       sharedBox->isChecked());
-    });
-    connect(deleteCourseButton, &QPushButton::clicked, this, [this] {
-        const auto& detail = this->controller->getOpenCourse();
-        const QString name = detail ? QString::fromStdString(detail->course.getName()) : "";
-        if (confirm("Delete course",
-                    "Delete \"" + name + "\" with all of its sessions, questions and answers? "
-                    "Your students lose access too. This can't be undone.")) {
-            this->controller->deleteCourse();
-        }
-    });
 
     connect(controller, &AppController::notice, this, &CoursePage::onNotice);
 
@@ -225,25 +185,16 @@ void CoursePage::refresh() {
     }
 
     startBox->setVisible(educator);
-    settingsBox->setVisible(educator);
     renameButton->setVisible(educator);
     deleteButton->setVisible(educator);
 
-    // A new course: the controller cleared its search, so clear the box too,
-    // and fill the settings boxes from it.
+    // A new course: the controller cleared its search, so clear the box too.
     if (course.getId() != shownCourseId) {
         shownCourseId = course.getId();
         const QSignalBlocker block(searchEdit);
         searchEdit->clear();
         sessionNameEdit->clear();
         clearErrors();
-        fillSettings(course);
-    } else if (shownSettings != std::make_tuple(course.getName(), course.isAnonymous(),
-                                                course.areQuestionsShared())) {
-        // The course's settings changed on the server (saved here, or by the
-        // educator elsewhere): show them. Otherwise leave the boxes alone, so
-        // edits not yet saved survive a redraw.
-        fillSettings(course);
     }
 
     refreshLiveSession(*detail);
@@ -283,8 +234,6 @@ void CoursePage::refresh() {
 bool CoursePage::showError(const QString& request, Error error) {
     if (request == Request::kStartSession) {
         setError(startError, error);
-    } else if (request == Request::kUpdateCourse || request == Request::kDeleteCourse) {
-        setError(settingsError, error);
     } else if (request == Request::kOpenSession || request == Request::kRenameSession ||
                request == Request::kDeleteSession) {
         setError(sessionError, error);
@@ -377,22 +326,11 @@ void CoursePage::deleteSelected() {
     }
 }
 
-void CoursePage::fillSettings(const Course& course) {
-    shownSettings = {course.getName(), course.isAnonymous(), course.areQuestionsShared()};
-    courseNameEdit->setText(QString::fromStdString(course.getName()));
-    anonymousBox->setChecked(course.isAnonymous());
-    sharedBox->setChecked(course.areQuestionsShared());
-}
-
 void CoursePage::onNotice(AppController::Notice notice) {
     using N = AppController::Notice;
     if (notice == N::SessionStarted) {
         sessionNameEdit->clear();
         clearError(startError);
-    } else if (notice == N::CourseUpdated) {
-        // Not fillSettings here: the open course still holds the old values
-        // until refreshCourse's reply arrives, and refresh() fills the boxes then.
-        clearError(settingsError);
     } else if (notice == N::SessionRenamed || notice == N::SessionDeleted) {
         clearError(sessionError);
     }

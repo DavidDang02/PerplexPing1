@@ -112,6 +112,18 @@ TEST_CASE("ViewText: the nav bar's role view") {
     CHECK(ViewText::formatRoleView(CourseRole::None) == "");
 }
 
+TEST_CASE("ViewText: the people list") {
+    const CourseMember prof{1, "prof", CourseRole::Educator};
+    const CourseMember ana{2, "ana", CourseRole::Student};
+    CHECK(ViewText::formatMemberName(prof, 2) == "prof");
+    CHECK(ViewText::formatMemberName(ana, 2) == "ana (you)");
+    CHECK(ViewText::formatMemberName(CourseMember{0, "", CourseRole::Educator}, 2) == "Deleted user");
+    CHECK(ViewText::formatMemberCounts({prof, ana, CourseMember{3, "bob", CourseRole::Student}}) ==
+          "1 educator  ·  2 students");
+    CHECK(ViewText::formatMemberCounts({prof}) == "1 educator  ·  0 students");
+    CHECK(ViewText::formatMemberCounts({prof, ana}) == "1 educator  ·  1 student");
+}
+
 TEST_CASE("ViewText: when a course was created") {
     Course course(1, "CSCI 187");
     CHECK(ViewText::formatCourseCreated(course) == "");  // not sent: no line

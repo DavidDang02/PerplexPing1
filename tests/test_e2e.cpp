@@ -689,6 +689,138 @@ TEST_CASE("E2E: the bell tells students when a session is published, and opens i
     CHECK(ana->getNotifications().empty());
 }
 
+TEST_CASE("E2E: the bell tells you when someone else answers your question") {
+    Lecture l;
+    App& prof = *l.prof;
+    App& ana = *l.ana;
+    App& bob = *l.bob;
+    ana->askQuestion(QStringLiteral("Why does the base case stop it?"));
+    REQUIRE(waitFor([&] { return prof.open().getQuestionCount() == 1; }));
+    const int sessionId = prof.open().getId();
+    const int questionId = prof.open().getQuestions().front().getId();
+    prof->endSession();
+    REQUIRE(waitFor([&] { return prof->getPage() == Page::SessionViewer; }));
+
+    // In review ana can't open it yet: no notification until it's published.
+    prof->addAnswer(questionId, QStringLiteral("It returns without calling itself again."));
+    REQUIRE(waitFor([&] { return !prof.open().getQuestions().front().getAnswers().empty(); }));
+    settle(200);
+    CHECK(countKind(ana.controller, Kind::QuestionAnswered) == 0);
+    prof->publishSession();
+    REQUIRE(waitFor([&] { return countKind(ana.controller, Kind::SessionPublished) == 1; }));
+
+    // Ana is on My Courses, not in the session: she still hears about it.
+    ana->goHome();
+    REQUIRE(waitFor([&] { return ana->getPage() == Page::Courses; }));
+    bob->openSession(sessionId);
+    REQUIRE(waitFor([&] { return bob->getPage() == Page::SessionViewer; }));
+    bob->addAnswer(questionId, QStringLiteral("Thanks, that makes sense"));
+    REQUIRE(waitFor([&] { return countKind(ana.controller, Kind::QuestionAnswered) == 1; }));
+    const AppNotification& n = ana->getNotifications().front();
+    CHECK(n.kind == Kind::QuestionAnswered);
+    CHECK(n.questionText == "Why does the base case stop it?");
+    CHECK(n.sessionName == "Lecture 1: Recursion");
+    CHECK(n.sessionId == sessionId);
+    CHECK(ViewText::formatNotification(n) ==
+          "Your question \"Why does the base case stop it?\" was answered in Lecture 1: Recursion");
+    // Only the asker hears about it.
+    CHECK(countKind(prof.controller, Kind::QuestionAnswered) == 0);
+    CHECK(countKind(bob.controller, Kind::QuestionAnswered) == 0);
+
+    // Answering your own question isn't news.
+    ana->openNotification(0);
+    REQUIRE(waitFor([&] { return ana->getPage() == Page::SessionViewer; }));
+    ana->addAnswer(questionId, QStringLiteral("Oh, I see now"));
+    REQUIRE(waitFor([&] { return ana.open().getQuestions().front().getAnswers().size() == 3; }));
+    settle(200);
+    CHECK(countKind(ana.controller, Kind::QuestionAnswered) == 1);
+}
+
+TEST_CASE("E2E: notification settings turn a course's notifications off, per user") {
+    Lecture l;
+    App& prof = *l.prof;
+    App& ana = *l.ana;
+    App& bob = *l.bob;
+    const int courseId = prof->getOpenCourse()->course.getId();
+    CHECK(ana->getNotificationSettings(courseId) == NotificationSettings{});  // all on
+
+    // Ana turns both off; bob keeps the defaults.
+    ana->setNotificationSettings(courseId, NotificationSettings{false, false});
+    CHECK_FALSE(ana->getNotificationSettings(courseId).sessionPublished);
+    CHECK_FALSE(ana->getNotificationSettings(courseId).questionAnswered);
+    CHECK(bob->getNotificationSettings(courseId) == NotificationSettings{});
+
+    ana->askQuestion(QStringLiteral("first?"));
+    bob->askQuestion(QStringLiteral("second?"));
+    REQUIRE(waitFor([&] { return prof.open().getQuestionCount() == 2; }));
+    prof->endSession();
+    REQUIRE(waitFor([&] { return prof->getPage() == Page::SessionViewer; }));
+    prof->publishSession();
+    REQUIRE(waitFor([&] { return countKind(bob.controller, Kind::SessionPublished) == 1; }));
+    for (const SessionQuestion& q : prof.open().getQuestions()) {
+        prof->addAnswer(q.getId(), QStringLiteral("answer"));
+    }
+    REQUIRE(waitFor([&] { return countKind(bob.controller, Kind::QuestionAnswered) == 1; }));
+    settle(200);
+    CHECK(countKind(ana.controller, Kind::SessionPublished) == 0);
+    CHECK(countKind(ana.controller, Kind::QuestionAnswered) == 0);
+
+    // Logging out and in again keeps them (for this run of the app).
+    ana->logOut();
+    REQUIRE(waitFor([&] { return ana->getPage() == Page::Login; }));
+    CHECK(ana->getNotificationSettings(courseId) == NotificationSettings{});  // nobody logged in
+    ana->logIn(QStringLiteral("ana"), QStringLiteral("password123"));
+    REQUIRE(waitFor([&] { return ana->getPage() == Page::Courses; }));
+    CHECK_FALSE(ana->getNotificationSettings(courseId).sessionPublished);
+}
+
+namespace {
+std::vector<std::pair<std::string, CourseRole>> membersOf(App& app) {
+    std::vector<std::pair<std::string, CourseRole>> out;
+    if (app->getOpenCourse()) {
+        for (const CourseMember& m : app->getOpenCourse()->members) {
+            out.emplace_back(m.name, m.role);
+        }
+    }
+    return out;
+}
+}  // namespace
+
+TEST_CASE("E2E: everyone in a course sees who is in it, the educator first") {
+    Lecture l;
+    using Row = std::pair<std::string, CourseRole>;
+    const std::vector<Row> all = {{"prof", CourseRole::Educator},
+                                  {"ana", CourseRole::Student},
+                                  {"bob", CourseRole::Student}};
+    // In the live session (joined by code) as well as on the course page.
+    CHECK(membersOf(*l.prof) == all);
+    CHECK(membersOf(*l.ana) == all);
+    (*l.bob)->leaveSession();
+    REQUIRE(waitFor([&] { return (*l.bob)->getPage() == Page::Course; }));
+    CHECK(membersOf(*l.bob) == all);
+
+    // Someone new joins: the list updates by itself, sorted by name.
+    App cat(l.server.port);
+    cat.signUp(QStringLiteral("Cat"));
+    cat->joinSession(l.sessionCode);
+    REQUIRE(waitFor([&] { return cat->getPage() == Page::StudentLive; }));
+    const std::vector<Row> withCat = {{"prof", CourseRole::Educator},
+                                      {"ana", CourseRole::Student},
+                                      {"bob", CourseRole::Student},
+                                      {"Cat", CourseRole::Student}};
+    CHECK(waitFor([&] { return membersOf(*l.bob) == withCat; }));
+    CHECK(waitFor([&] { return membersOf(*l.prof) == withCat; }));
+}
+
+TEST_CASE("E2E: an anonymous course still lists everyone by name (anonymous is for sessions)") {
+    Lecture l(/*anonymous=*/true);
+    const std::vector<std::pair<std::string, CourseRole>> all = {
+        {"prof", CourseRole::Educator}, {"ana", CourseRole::Student}, {"bob", CourseRole::Student}};
+    CHECK(membersOf(*l.ana) == all);
+    CHECK(membersOf(*l.bob) == all);
+    CHECK(membersOf(*l.prof) == all);
+}
+
 TEST_CASE("E2E: in an anonymous course the bell still names who joined (the educator sees names)") {
     Lecture l(/*anonymous=*/true);
     REQUIRE(waitFor([&] { return (*l.prof)->getNotifications().size() == 4; }));

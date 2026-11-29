@@ -284,6 +284,18 @@ QJsonArray toJson(const std::vector<Participant>& participants) {
     return arr;
 }
 
+QJsonArray toJson(const std::vector<CourseMember>& members) {
+    QJsonArray arr;
+    for (const auto& m : members) {
+        QJsonObject obj;
+        obj[Field::kUserId] = m.userId;
+        obj[Field::kName] = QString::fromStdString(m.name);
+        obj[Field::kRole] = toText(m.role);
+        arr.append(obj);
+    }
+    return arr;
+}
+
 // ---- Text converters ----
 
 QString toText(CourseRole role) {
@@ -508,6 +520,19 @@ std::vector<SessionSummary> summariesFromJson(const QJsonArray& json) {
         summaries.push_back(summaryFromJson(value.toObject()));
     }
     return summaries;
+}
+
+std::vector<CourseMember> membersFromJson(const QJsonArray& json) {
+    std::vector<CourseMember> members;
+    for (const QJsonValue& value : json) {
+        const QJsonObject obj = value.toObject();
+        CourseMember m;
+        m.userId = obj[Field::kUserId].toInt();
+        m.name = obj[Field::kName].toString().toStdString();
+        m.role = roleFromText(obj[Field::kRole].toString());
+        members.push_back(std::move(m));
+    }
+    return members;
 }
 
 std::vector<Participant> participantsFromJson(const QJsonArray& json) {

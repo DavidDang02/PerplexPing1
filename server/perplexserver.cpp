@@ -304,6 +304,7 @@ void PerplexServer::registerHandlers() {
             // already redacted per user by AppModel: S12).
             QJsonObject data = Protocol::toJson(res.value.course);
             data[Protocol::Field::kSessions] = Protocol::toJson(res.value.sessions);
+            data[Protocol::Field::kMembers] = Protocol::toJson(res.value.members);
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = data;
         });
@@ -529,6 +530,7 @@ void PerplexServer::registerHandlers() {
                     }
                     return makeQuestionMessage(Protocol::Reply::kAnswerAdded, change, *question);
                 });
+            pushQuestionAnswered(res.value, state.userId);
         });
 
     // ---- Accounts: change password, change email, delete (U6-U8) ----
@@ -1046,6 +1048,25 @@ void PerplexServer::pushSessionPublished(QWebSocket* except, const Session& sess
     for (QWebSocket* socket : getCourseConnections(except, session.getCourseId())) {
         if (clients_.value(socket).model->getRole(session.getCourseId()) == CourseRole::Student) {
             socket->sendTextMessage(text);
+        }
+    }
+}
+
+void PerplexServer::pushQuestionAnswered(const QuestionChange& change, int answererId) {
+    const int authorId = change.question.getAuthorId();
+    if (authorId == answererId || change.session.isInReview()) {
+        return;
+    }
+    QJsonObject message = Protocol::makeMessage(Protocol::Reply::kQuestionAnswered);
+    message[Protocol::Field::kCourseId] = change.session.getCourseId();
+    message[Protocol::Field::kSessionId] = change.session.getId();
+    message[Protocol::Field::kQuestionId] = change.question.getId();
+    message[Protocol::Field::kName] = QString::fromStdString(change.session.getName());
+    message[Protocol::Field::kText] = QString::fromStdString(change.question.getText());
+    const QString text = Protocol::encode(message);
+    for (auto it = clients_.cbegin(); it != clients_.cend(); ++it) {
+        if (it.value().model->isLoggedIn() && it.value().userId == authorId) {
+            it.key()->sendTextMessage(text);
         }
     }
 }

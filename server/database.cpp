@@ -864,6 +864,33 @@ FROM Sessions WHERE course_id = :cid ORDER BY start_date DESC;)sql");
     return Result<std::vector<SessionSummary>>(std::move(summaries));
 }
 
+Result<std::vector<CourseMember>> Database::listCourseMembers(int courseId) {
+    std::vector<CourseMember> members;
+    QSqlQuery query(this->db);
+    query.prepare(R"sql(
+SELECT u.user_id, u.user_name, 0 AS student
+FROM Courses c JOIN Users u ON u.user_id = c.educator_id
+WHERE c.course_id = :cid
+UNION ALL
+SELECT u.user_id, u.user_name, 1 AS student
+FROM CourseMembers m JOIN Users u ON u.user_id = m.user_id
+WHERE m.course_id = :cid2
+ORDER BY student, user_name COLLATE NOCASE;)sql");
+    query.bindValue(":cid", courseId);
+    query.bindValue(":cid2", courseId);
+    if (!query.exec()) {
+        return Result<std::vector<CourseMember>>(Error::StorageError);
+    }
+    while (query.next()) {
+        CourseMember member;
+        member.userId = query.value(0).toInt();
+        member.name = query.value(1).toString().toStdString();
+        member.role = query.value(2).toInt() == 0 ? CourseRole::Educator : CourseRole::Student;
+        members.push_back(std::move(member));
+    }
+    return Result<std::vector<CourseMember>>(std::move(members));
+}
+
 Result<bool> Database::setSessionEnd(int sessionId, Clock::time_point endTime) {
     QSqlQuery query(this->db);
     query.prepare("UPDATE Sessions SET end_date = :end, status = 'in_review' WHERE session_id = :id AND end_date IS NULL;");

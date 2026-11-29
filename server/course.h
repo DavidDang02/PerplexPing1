@@ -102,9 +102,20 @@ private:
     std::string panoptoFolderId;
 };
 
-// A course page: the course and one line per session, newest first.
+// Someone in a course: its educator or one of its students. Every member
+// sees every name, anonymous course or not (anonymous only hides who did
+// what inside sessions). Just data.
+struct CourseMember {
+    int userId = 0;
+    std::string name;
+    CourseRole role = CourseRole::None;
+};
+
+// A course page: the course, one line per session (newest first) and who
+// is in the course (the educator first, then the students by name).
 // Just data.
 struct CourseDetail {
     Course course;
     std::vector<SessionSummary> sessions;
+    std::vector<CourseMember> members;
 };

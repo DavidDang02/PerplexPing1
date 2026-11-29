@@ -35,6 +35,10 @@ QString formatRole(CourseRole role);
 
 // The middle of the nav bar: "Educator View" / "Student View" ("" for None).
 QString formatRoleView(CourseRole role);
+// A row of the navigation bar's people list: "ana" or "ana (you)".
+QString formatMemberName(const CourseMember& member, int myUserId);
+// Above the people list: "1 educator · 3 students".
+QString formatMemberCounts(const std::vector<CourseMember>& members);
 
 // The author line: the name, "Anonymous" or "Deleted user".
 QString formatAuthor(AuthorState state, const std::string& name);

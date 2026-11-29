@@ -294,7 +294,13 @@ Result<CourseDetail> AppModel::getCourse(int courseId) const {
         Visibility::redactSessionSummary(s, viewer);
     }
 
-    return CourseDetail{course, summaries};
+    Result<std::vector<CourseMember>> mRes = db->listCourseMembers(courseId);
+    if (!mRes.isOk()) {
+        return mRes.error;
+    }
+    // Names in full for everyone: "anonymous" only hides who pressed Lost,
+    // asked or answered inside sessions, not who is in the course.
+    return CourseDetail{course, summaries, std::move(mRes.value)};
 }
 
 Result<Course> AppModel::updateCourse(int courseId, const std::string& name, bool anonymous, bool questionsShared) {

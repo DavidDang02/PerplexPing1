@@ -31,6 +31,8 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
+#include <QSettings>
 #include <QString>
 #include <QUrl>
 
@@ -50,6 +52,7 @@ struct AppNotification {
         StudentJoinedCourse,   // educator: a student joined one of your courses
         StudentJoinedSession,  // educator: a student came into your live session
         SessionPublished,      // student: a session of your course was published
+        QuestionAnswered,      // someone else answered a question you asked
     };
     Kind kind = Kind::SessionPublished;
     int courseId = 0;
@@ -57,8 +60,19 @@ struct AppNotification {
     std::string courseName;     // "" if the course isn't in My Courses yet
     std::string sessionName;    // "" for StudentJoinedCourse
     std::string studentName;
+    std::string questionText;   // QuestionAnswered only
     Session::Clock::time_point time;
     bool read = false;
+};
+
+// Which notifications a user wants from one course (the settings menu in
+// the navigation bar). Everything is on until turned off.
+struct NotificationSettings {
+    bool sessionPublished = true;   // a session of the course was published
+    bool questionAnswered = true;   // someone answered your question
+    bool operator==(const NotificationSettings& o) const {
+        return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered;
+    }
 };
 
 class AppController : public QObject {
@@ -145,6 +159,13 @@ public:
     const std::vector<AppNotification>& getNotifications() const;
     int getUnreadCount() const;
     static constexpr int kMaxNotifications = 50;
+    // This user's notification settings for a course (defaults if never set).
+    NotificationSettings getNotificationSettings(int courseId) const;
+
+    // Where notification settings are kept between runs (the app passes its
+    // QSettings; not owned). Without one (the tests) they last until the
+    // app quits.
+    void setSettingsStore(QSettings* store);
 
 public slots:
     // ---- Account ----
@@ -158,6 +179,9 @@ public slots:
     // course a student joined, or the live session. Index into
     // getNotifications().
     void openNotification(int index);
+    // For the logged-in user in this course; applies at once (local to this
+    // computer; the server isn't asked).
+    void setNotificationSettings(int courseId, NotificationSettings settings);
 
     void changePassword(const QString& oldPassword, const QString& newPassword);
     void updateEmail(const QString& email);
@@ -274,6 +298,9 @@ private:
     std::vector<Participant> participants;
     int participantsSessionId = 0;  // the session `participants` was last pushed for
     std::vector<AppNotification> notifications;  // newest first
+    // (user id, course id) -> settings; only the ones changed from the defaults.
+    std::map<std::pair<int, int>, NotificationSettings> notificationSettings;
+    QPointer<QSettings> settingsStore;
     std::string sessionQuery;
     std::string questionQuery;
     bool unansweredOnly = false;

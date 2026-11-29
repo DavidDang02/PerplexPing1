@@ -4,18 +4,14 @@
 //   * Past Sessions: the ended ones as cards (with a search box); double-
 //     click one to open it.
 // The course's educator also sees the
-// course code, starts a session, renames or deletes sessions, and edits the
-// course's settings (name, anonymous, questions shared) or deletes it.
+// course code, starts a session, and renames or deletes sessions. The
+// course's settings are under the navigation bar's cog (CourseSettingsMenu).
 // Which parts show is decided by getRole(); the server checks it again.
 
 #pragma once
 
-#include <string>
-#include <tuple>
-
 #include "basepage.h"
 
-class QCheckBox;
 class QGroupBox;
 class QLineEdit;
 class CardList;
@@ -40,13 +36,9 @@ private:
     void showCourseCode();  // the button's normal text
     void renameSelected();
     void deleteSelected();
-    void fillSettings(const Course& course);
     void onNotice(AppController::Notice notice);
 
-    int shownCourseId = 0;  // the settings boxes were last filled for this course
-    // The course's name, anonymous, questions shared when the boxes were last
-    // filled. refresh() fills them again only when the server's values change.
-    std::tuple<std::string, bool, bool> shownSettings;
+    int shownCourseId = 0;  // the page was last drawn for this course
 
     QLabel* titleLabel;
     QLabel* createdLabel;  // "Course created on November 15, 2026"
@@ -68,10 +60,4 @@ private:
     QPushButton* renameButton;
     QPushButton* deleteButton;
     QLabel* sessionError;
-
-    QGroupBox* settingsBox;
-    QLineEdit* courseNameEdit;
-    QCheckBox* anonymousBox;
-    QCheckBox* sharedBox;
-    QLabel* settingsError;
 };

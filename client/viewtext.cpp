@@ -60,6 +60,29 @@ QString formatRoleView(CourseRole role) {
   return role == CourseRole::None ? QString() : formatRole(role) + " View";
 }
 
+QString formatMemberName(const CourseMember& member, int myUserId) {
+  if (member.name.empty()) {
+    return "Deleted user";
+  }
+  QString name = QString::fromStdString(member.name);
+  if (member.userId != 0 && member.userId == myUserId) {
+    name += " (you)";
+  }
+  return name;
+}
+
+QString formatMemberCounts(const std::vector<CourseMember>& members) {
+  int educators = 0;
+  int students = 0;
+  for (const CourseMember& m : members) {
+    (m.role == CourseRole::Educator ? educators : students) += 1;
+  }
+  auto count = [](int n, const char* one, const char* many) {
+    return QString::number(n) + " " + (n == 1 ? one : many);
+  };
+  return count(educators, "educator", "educators") + "  ·  " + count(students, "student", "students");
+}
+
 QString formatAuthor(AuthorState state, const std::string& name) {
   switch (state) {
     case AuthorState::Known:   return QString::fromStdString(name);
@@ -226,6 +249,13 @@ QString formatNotification(const AppNotification& notification) {
       return student + " joined your live session " + session;
     case AppNotification::Kind::SessionPublished:
       return session + " was published in " + course;
+    case AppNotification::Kind::QuestionAnswered: {
+      QString question = QString::fromStdString(notification.questionText).simplified();
+      if (question.size() > 60) {
+        question = question.left(57).trimmed() + "…";
+      }
+      return "Your question \"" + question + "\" was answered in " + session;
+    }
   }
   return "";
 }
@@ -235,7 +265,7 @@ QString getNoticeText(AppController::Notice notice) {
   switch (notice) {
     case N::Registered:       return "Account created. Welcome!";
     case N::LoggedOut:        return "You're logged out.";
-    case N::CourseCreated:    return "Course created. Share its course code with your students.";
+    case N::CourseCreated:    return "Course created. You can share its course code with your students.";
     case N::CourseJoined:     return "You joined the course.";
     case N::CourseUpdated:    return "Course settings saved.";
     case N::CourseDeleted:    return "The course was deleted.";

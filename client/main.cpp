@@ -12,6 +12,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QMessageBox>
+#include <QSettings>
 #include <QUrl>
 
 #include "appcontroller.h"
@@ -63,6 +64,9 @@ int main(int argc, char* argv[]) {
         panopto = std::make_unique<PanoptoOAuthClient>(panoptoSettings);
     }
     AppController controller(&client, panopto.get());
+    // Notification settings, per user and course, kept between runs.
+    QSettings settings("PerplexPing", "PerplexPing");
+    controller.setSettingsStore(&settings);
     MainWindow window(&controller);
     window.showMaximized();  // fills the screen; the restore size is MainWindow's 1440x960
     client.start();

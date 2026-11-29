@@ -86,6 +86,12 @@ private:
     // Sends {"type":"sessionPublished","courseId":..,"sessionId":..,"name":..}
     // to the course's students' connections. For the app's notifications.
     void pushSessionPublished(QWebSocket* except, const Session& session);
+    // Sends {"type":"questionAnswered","courseId":..,"sessionId":..,
+    // "questionId":..,"name":<session name>,"text":<question>} to every
+    // connection of the question's author when someone else answers it,
+    // wherever they are in the app. Not while the session is in review (the
+    // author can't open it until it is published). For the app's notifications.
+    void pushQuestionAnswered(const QuestionChange& change, int answererId);
     // Sets (or clears, with 0) the session this connection shows, and
     // updates the participant list of the session it left and joined.
     void setOpenSession(ClientState& state, int sessionId, int courseId);

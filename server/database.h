@@ -184,6 +184,10 @@ public:
     // counts of in-review sessions for students, S12).
     Result<std::vector<SessionSummary>> listSessionsForCourse(int courseId);
 
+    // The course's educator (if their account still exists), then its
+    // students by name (ignoring case).
+    Result<std::vector<CourseMember>> listCourseMembers(int courseId);
+
     // Sets end_date and status 'in_review'. False if there is no such
     // session or it is not live.
     Result<bool> setSessionEnd(int sessionId, Clock::time_point endTime);
