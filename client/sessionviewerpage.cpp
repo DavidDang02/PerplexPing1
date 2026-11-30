@@ -1,5 +1,9 @@
 #include "sessionviewerpage.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include <QApplication>
 #include <QCheckBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -7,12 +11,15 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStyledItemDelegate>
+#include <QTextLayout>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -27,6 +34,88 @@ namespace {
 // Tree rows keep their ids in these roles. A question row has kAnswerRole 0.
 constexpr int kQuestionRole = Qt::UserRole;
 constexpr int kAnswerRole = Qt::UserRole + 1;
+
+// How wrapped text breaks: at spaces, and inside a word only if one word is
+// wider than the line (a long link or "aaaa…").
+QTextOption wrapOption() {
+    QTextOption option(Qt::AlignLeft | Qt::AlignTop);
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    return option;
+}
+
+// The height `text` takes when wrapped to `width`.
+qreal wrappedHeight(const QString& text, const QFont& font, qreal width) {
+    QTextLayout layout(text, font);
+    layout.setTextOption(wrapOption());
+    qreal height = 0;
+    layout.beginLayout();
+    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        line.setLineWidth(width);
+        line.setPosition(QPointF(0, height));
+        height += line.height();
+    }
+    layout.endLayout();
+    return height;
+}
+
+// Questions and answers wrap onto more lines inside the list instead of
+// running past its right edge. QTreeView's own word wrap neither grows the
+// row nor breaks a long word, so this draws the text itself.
+class WrappingDelegate : public QStyledItemDelegate {
+public:
+    explicit WrappingDelegate(QTreeView* view) : QStyledItemDelegate(view), view(view) {}
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        const QSize base = QStyledItemDelegate::sizeHint(option, index);
+        // The row starts after one indent per level, plus the expand arrow.
+        int depth = view->rootIsDecorated() ? 1 : 0;
+        for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+            ++depth;
+        }
+        const int rowWidth = view->columnWidth(index.column()) - depth * view->indentation();
+        opt.rect = QRect(0, 0, std::max(1, rowWidth), base.height());
+        const QRect textRect = textArea(opt);
+        const qreal textHeight = wrappedHeight(opt.text, opt.font, textRect.width());
+        const int padding = base.height() - opt.fontMetrics.height();  // the style's top + bottom
+        return QSize(rowWidth, std::max(base.height(), int(std::ceil(textHeight)) + padding));
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override {
+        QStyleOptionViewItem opt(option);
+        initStyleOption(&opt, index);
+        const QString text = opt.text;
+        const QRect textRect = textArea(opt);
+        // The style draws the row (selection, hover, focus) without text...
+        opt.text.clear();
+        QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
+        // ...then the text, wrapped, in the row's colour.
+        const bool selected = opt.state & QStyle::State_Selected;
+        QColor color = opt.palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
+        if (!selected && index.data(Qt::ForegroundRole).canConvert<QBrush>()) {
+            color = index.data(Qt::ForegroundRole).value<QBrush>().color();
+        }
+        painter->save();
+        painter->setFont(opt.font);
+        painter->setPen(color);
+        const int padding = (opt.rect.height() - int(std::ceil(wrappedHeight(text, opt.font, textRect.width())))) / 2;
+        painter->drawText(QRectF(textRect.left(), opt.rect.top() + std::max(0, padding),
+                                 textRect.width(), opt.rect.height()),
+                          text, wrapOption());
+        painter->restore();
+    }
+
+private:
+    static QRect textArea(const QStyleOptionViewItem& opt) {
+        QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
+        return style->subElementRect(QStyle::SE_ItemViewItemText, &opt, opt.widget);
+    }
+
+    QTreeView* view;
+};
 }  // namespace
 
 SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
@@ -145,6 +234,11 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     questionTree->setUniformRowHeights(false);
     questionTree->setTextElideMode(Qt::ElideNone);
     questionTree->header()->setStretchLastSection(true);
+    questionTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);  // text wraps instead
+    questionTree->setItemDelegate(new WrappingDelegate(questionTree));
+    // A wider or narrower list wraps differently: measure the rows again.
+    connect(questionTree->header(), &QHeaderView::sectionResized, questionTree,
+            [this] { questionTree->doItemsLayout(); });
     rightLayout->addWidget(questionTree, 1);
     emptyLabel = new QLabel(right);
     emptyLabel->setWordWrap(true);
