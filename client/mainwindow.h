@@ -37,6 +37,10 @@ protected:
 private:
     void showPage(AppController::Page page);
     void showSessionEnded();  // the full-window "Your educator has ended the session"
+    // The box at the bottom: a notice (neutral border) or an error (red),
+    // with an X to dismiss it. Hidden while there's nothing to say.
+    void showStatus(const QString& text, bool isError);
+    void clearStatus();
     BasePage* currentPage() const;  // nullptr on the login page
 
     AppController* controller;
@@ -44,6 +48,7 @@ private:
     QStackedWidget* stack;
     QLabel* banner;   // "Can't reach the server" while disconnected
     QTimer* bannerDelay;  // the banner waits this long, so startup and blips don't flash it
+    QFrame* statusBox;  // the bordered box around the status line and its X
     QLabel* status;   // the last notice or error
     QFrame* endedOverlay;  // "Your educator has ended the session" + Continue
     LoginPage* loginPage;

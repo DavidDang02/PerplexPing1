@@ -21,8 +21,9 @@ void addLegendEntry(QHBoxLayout* layout, const QColor& color, const QString& tex
     auto* square = new QLabel(parent);
     square->setFixedSize(12, 12);
     square->setStyleSheet(QString("background-color: %1; border-radius: 2px;").arg(color.name()));
+    // The normal text colour (no style sheet), so it follows light and dark
+    // mode like the rest of the page's text.
     auto* label = new QLabel(text, parent);
-    label->setStyleSheet("color: palette(placeholder-text);");
     layout->addWidget(square);
     layout->addSpacing(2);
     layout->addWidget(label);

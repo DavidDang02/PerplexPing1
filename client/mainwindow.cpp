@@ -1,6 +1,8 @@
 #include "mainwindow.h"
 
+#include <QHBoxLayout>
 #include <QPushButton>
+#include <QToolButton>
 #include <QResizeEvent>
 #include <QVBoxLayout>
 
@@ -52,10 +54,33 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     stack = new QStackedWidget(central);
     layout->addWidget(stack, 1);
 
-    status = new QLabel(central);
-    status->setStyleSheet("padding:6px 12px;");
+    // ---- Bottom: the last notice or error, in a box with an X ----
+    statusBox = new QFrame(central);
+    statusBox->setObjectName("StatusBox");
+    auto* statusLayout = new QHBoxLayout(statusBox);
+    statusLayout->setContentsMargins(12, 6, 6, 6);
+    status = new QLabel(statusBox);
     status->setWordWrap(true);
-    layout->addWidget(status);
+    status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    statusLayout->addWidget(status, 1);
+    auto* dismissButton = new QToolButton(statusBox);
+    dismissButton->setObjectName("DismissStatus");
+    dismissButton->setText("✕");
+    dismissButton->setToolTip("Dismiss");
+    dismissButton->setCursor(Qt::PointingHandCursor);
+    dismissButton->setAutoRaise(true);
+    // A bare X; a light square only under the mouse. (Its colour comes from
+    // the box: red for an error.)
+    dismissButton->setStyleSheet(
+        "QToolButton { border: none; background: transparent; padding: 2px 6px; }"
+        "QToolButton:hover { background: rgba(127, 127, 127, 0.2); border-radius: 4px; }");
+    statusLayout->addWidget(dismissButton, 0, Qt::AlignTop);
+    connect(dismissButton, &QToolButton::clicked, this, &MainWindow::clearStatus);
+    auto* statusRow = new QHBoxLayout;
+    statusRow->setContentsMargins(12, 0, 12, 8);
+    statusRow->addWidget(statusBox);
+    layout->addLayout(statusRow);
+    statusBox->hide();
     setCentralWidget(central);
 
     loginPage = new LoginPage(stack);
@@ -125,7 +150,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     connect(continueButton, &QPushButton::clicked, endedOverlay, &QWidget::hide);
 
     connect(controller, &AppController::notice, this, [this](AppController::Notice notice) {
-        status->setText(ViewText::getNoticeText(notice));
+        showStatus(ViewText::getNoticeText(notice), false);
         if (notice == AppController::Notice::SessionEndedByEducator) {
             showSessionEnded();
         }
@@ -136,14 +161,14 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
             return;
         }
         if (navBar->showError(request, error)) {  // sent from Account Management
-            status->clear();
+            clearStatus();
             return;
         }
         if (BasePage* page = currentPage(); page && page->showError(request, error)) {
-            status->clear();
+            clearStatus();
             return;
         }
-        status->setText(ViewText::getErrorText(error));
+        showStatus(ViewText::getErrorText(error), true);
     });
     connect(controller, &AppController::stateChanged, this, [this] {
         if (this->controller->getPage() == AppController::Page::Login) {
@@ -175,6 +200,26 @@ void MainWindow::showPage(AppController::Page page) {
         loginPage->clearFields();
         setWindowTitle("PerplexPing");
     }
+}
+
+void MainWindow::showStatus(const QString& text, bool isError) {
+    if (text.isEmpty()) {
+        clearStatus();
+        return;
+    }
+    status->setText(text);
+    statusBox->setStyleSheet(
+        isError ? "#StatusBox { color: #b00020; background-color: #fde7e9;"
+                  " border: 1px solid #b00020; border-radius: 6px; }"
+                  " #StatusBox QLabel { color: #b00020; }"
+                  " #StatusBox QToolButton { color: #b00020; }"
+                : "#StatusBox { border: 1px solid palette(mid); border-radius: 6px; }");
+    statusBox->show();
+}
+
+void MainWindow::clearStatus() {
+    status->clear();
+    statusBox->hide();
 }
 
 void MainWindow::showSessionEnded() {
