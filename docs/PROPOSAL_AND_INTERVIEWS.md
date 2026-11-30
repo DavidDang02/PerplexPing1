@@ -1,8 +1,8 @@
 # Proposal and interview summary
 
-## Proposal (Sep 24, 2026)
+## Proposal (Sep 24, 2026, as submitted)
 
-Students who are lost in lecture often don't raise their hand, and professors move on to finish the material on time. PerplexPing lets students signal, quietly and as it happens, that they are lost or have a question. After the lecture, the professor and the students see a timeline of when the class was most confused. The professor learns what to reword, and students learn what to review. The users are professors and students on campus.
+The situation right now is that even if students are lost, many of them do not feel comfortable enough to raise their hand to ask questions, or professors move on too quickly in order to complete their lectures on time. Our project would address this issue by letting students signal when they are lost throughout a lecture. Both professors and students would be able to see the timeline afterwards of when lectures were particularly confusing. Professors could use this feedback to learn what they might need to amend and reword, and students could see where the class overall was confused, making it easier for them to know what they need to review. The users of this product would be both professors and students, who we can find around the campus.
 
 ## Interviews (Sep 2026)
 
