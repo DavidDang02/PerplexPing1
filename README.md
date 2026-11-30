@@ -93,8 +93,8 @@ or run `./build/db_tests`, `./build/server_tests` and `./build/app_tests` (add `
 Data is saved by the server in `perplexping.db` (or the `--db` path). If the server refuses to start because of an old M2 `perplexping.db`, delete or rename that file.
 
 ## More detail
-- What users can do and the rules (limits, case): [REQUIREMENTS.md](REQUIREMENTS.md)
-- How the code is organized (MVC, every class, Panopto, tests): [SPECIFICATIONS.md](SPECIFICATIONS.md)
-- Messages between app and server, and the page interface: [CONTRACT.md](CONTRACT.md)
+- What users can do and the rules (limits, case): [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+- How the code is organized (MVC, every class, Panopto, tests): [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md)
+- Messages between app and server, and the page interface: [docs/CONTRACT.md](docs/CONTRACT.md)
 
 Passwords are stored only as salted PBKDF2 hashes on the server; the app never touches the database. API keys and tokens never go in the repo or to the server.
