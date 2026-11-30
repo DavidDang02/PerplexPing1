@@ -90,10 +90,18 @@ tests/     doctest suites (see Tests)
 | `viewtext.h/.cpp` | `ViewText`: every sentence the pages show (times, durations, offsets, status, roles, authors, notices, one sentence per error). |
 | `mainwindow.h/.cpp` | `MainWindow`: switches pages on `pageChanged`, shows the "Can't reach the server" banner and the notice line, and the full-window "Your educator has ended the session" message with a Continue button (on `notice(SessionEndedByEducator)`). |
 | `loginpage.h/.cpp` | `LoginPage`: username, password, email; Log In and Create Account. |
+| `basepage.h/.cpp` | `BasePage`: what every page after login shares. Redraws from the controller's getters in `refresh()`, shows a failed request next to the box it came from, and asks before anything destructive (`confirm`). |
+| `uifonts.h` | The app's font sizes in one place (`kBody` is the smallest text anywhere) and the shared button style; `applyTo()` sets the body font for every widget, dialog and tooltip. |
+| `cardlist.h/.cpp` | `CardList`: a list drawn as a grid of cards (My Courses, a course's sessions). Still a `QListWidget`, so selecting, double-click, Enter and the arrow keys work as usual. |
+| `accountdialog.h/.cpp` | `AccountDialog`: Account Management from the user menu. Change email, change password, delete the account (asks first). |
+| `coursespage.h/.cpp` | `CoursesPage`: My Courses, shown after logging in. Opens a course, joins one by its course code, creates one. |
 | `navbar.h/.cpp` | `NavBar`: the top bar. Inside a course: the people list (list icon; members and roles, educator first) and the settings cog; always: the bell and the account menu. |
 | `coursesettingsmenu.h/.cpp` | `CourseSettingsMenu`: the cog's dropdown. Educator: course name, Anonymous, Questions shared, Save, Delete Course. Everyone: the notification boxes for their role. |
 | `coursepage.h/.cpp` | `CoursePage`: the course code (click to copy), the session list, Start Session (with Require the session code), and Join for the live session (asks for the code when required). |
 | `educatorlivepage.h/.cpp` | `EducatorLivePage`: the session code (click to copy), counts, timeline so far, students connected (left half), a ticking timer and End Session (right half). |
+| `studentlivepage.h/.cpp` | `StudentLivePage`: a live session as a student. The I'm Lost button, the question box, and the student's own presses and questions, which they can edit or delete until the session ends. |
+| `sessionviewerpage.h/.cpp` | `SessionViewerPage`: an ended session. Left: the timeline (click a bar to play that moment) and the video player; the educator also gets the Recording card (Find recording or paste a link) and Publish. Right: questions and answers with a search box and "Unanswered only", and an answer box. Review page for the educator; opens for students once published. |
+| `videoplayer.h/.cpp` | `VideoPlayer`: plays a Panopto link inside the app with Qt WebEngine, or opens it in the browser when WebEngine isn't installed (as in CI). |
 | `timelinewidget.h/.cpp` | `TimelineWidget`: the timeline bars (Lost red, questions blue, peak outlined), and `makeLegend` for the colour key next to each timeline heading. |
 | `icons.h/.cpp` | Drawn icons, e.g. the join icon on Join Course and Join. |
 | `main.cpp` | `app --host --port`: builds ServerClient, PanoptoOAuthClient (if set up), AppController (with a `QSettings` for notification settings) and MainWindow. |
