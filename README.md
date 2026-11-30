@@ -86,7 +86,7 @@ or run `./build/db_tests`, `./build/server_tests` and `./build/app_tests` (add `
 4. In review: answer questions, remove any you don't want shown, **Find recording** (or paste the link), then **Publish**.
 
 **Student:**
-1. **Join course** with the course code (or join the live session with its code).
+1. **Join course** with the course code. When the educator starts a session, open the course and press **Join** (type the session code if the educator requires it).
 2. During the lecture press **I'm Lost** or type a question. You can edit or delete your own until the session ends.
 3. Once published: open the session, click the timeline or a question to watch that moment, read and add answers. Search questions, or show only unanswered ones.
 
