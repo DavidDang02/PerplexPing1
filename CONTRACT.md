@@ -45,7 +45,7 @@ Courses
 - Two course toggles, set by the educator: **anonymous** (server hides students' names from other students; the educator still sees them) and **questions shared** (after a session is published, students see everyone's questions, not only their own).
 
 Sessions: `live → in_review → published` (every rule, numbered, is in REQUIREMENTS.md)
-- An educator starts a session in their course. It gets a 6-digit session code. One live session per course.
+- An educator starts a session in their course. It gets a 6-digit session code. One live session per course. The educator may mark it **requires code** at start (S13): while it is live, a student must type the code to open it (`SessionCodeRequired` otherwise).
 - **Live:** students press Lost and ask questions. A student sees only their own items and can edit or delete them. The educator's live view is read-only (counts and participants). Nobody answers during the session.
 - **End:** everything locks for students. Session moves to `in_review`. Students see a placeholder row for it.
 - **In review (educator only):** attach the recording (paste a link, or auto-match from Panopto), answer questions, remove questions, then Publish.
@@ -53,6 +53,8 @@ Sessions: `live → in_review → published` (every rule, numbered, is in REQUIR
 - A session that is never published is fine. No un-publish.
 - Answers: many per question, educator answers sort first. Students can answer after publish.
 - Educators can rename or delete a session, and delete items only after the session ends.
+
+People list: every member of a course sees all members with names and roles, educator first (C9). Anonymous does not apply to it (V6).
 
 ## 4. Database
 
@@ -63,7 +65,7 @@ Tables (full SQL in `server/schema.sql`, `PRAGMA user_version = 2`):
 | Users | user_id, user_name (unique, nocase), user_email (unique), password_hash, password_salt, password_iterations, created_time |
 | Courses | course_id, course_name, course_join_code (unique), is_anonymous, questions_shared, educator_id → Users, panopto_folder_id, created_time |
 | CourseMembers (students only) | (course_id, user_id), joined_time |
-| Sessions | session_id, course_id, host_id, session_name, join_code, status, start_date, end_date, published_at, recording_url, recording_offset, recording_source |
+| Sessions | session_id, course_id, host_id, session_name, join_code, requires_code, status, start_date, end_date, published_at, recording_url, recording_offset, recording_source |
 | SessionLostPings | ping_id, session_id, user_id, ping_time |
 | SessionQuestions | question_id, session_id, user_id, question_time, question_text, edited_time |
 | Answers | answer_id, question_id, user_id, answer_text, answer_time, edited_time |
@@ -72,8 +74,8 @@ Relationships: User 1:N Courses as educator (educator_id). Users M:N Courses as 
 
 `Database` methods (signatures in `server/database.h`):
 - Users: `createUser`, `getUser`, `findUserByName`, `findUserByEmail`, `getCredentials`, `setPassword`, `setEmail`, `deleteUser`
-- Courses: `createCourse`, `getCourse`, `findCourseByJoinCode`, `listCoursesForUser`, `updateCourse`, `deleteCourse`, `addStudent`, `getRole`
-- Sessions: `createSession`, `getSession`, `findLiveSessionByJoinCode`, `loadSession`, `listSessionsForCourse`, `setSessionEnd`, `setSessionPublished`, `renameSession`, `deleteSession`, `setRecording`, `clearRecording`
+- Courses: `createCourse`, `getCourse`, `findCourseByJoinCode`, `listCoursesForUser`, `updateCourse`, `deleteCourse`, `addStudent`, `getRole`, `listCourseMembers`
+- Sessions: `createSession(courseId, hostId, name, ..., requiresCode = false)`, `getSession`, `findLiveSessionByJoinCode`, `loadSession`, `listSessionsForCourse`, `setSessionEnd`, `setSessionPublished`, `renameSession`, `deleteSession`, `setRecording`, `clearRecording`
 - Lost pings: `addLostPing`, `getLostPing`, `listLostPings`, `getLastLostTime`, `deleteLostPing`
 - Questions: `addQuestion`, `getQuestion`, `listQuestions`, `updateQuestionText`, `deleteQuestion`
 - Answers: `addAnswer`, `getAnswer`, `updateAnswerText`, `deleteAnswer`
@@ -94,8 +96,8 @@ Every call returns `Result<T>` (a value or an `Error` from `error.h`). Signature
 | Area | Calls |
 |---|---|
 | Accounts | `registerUser(name, password, email)`, `logIn`, `logOut`, `changePassword`, `updateEmail`, `deleteAccount` |
-| Courses | `createCourse(name, anonymous, questionsShared)`, `joinCourse(code)`, `getCourses`, `getCourse`, `updateCourse`, `getRole`, `isCourseEducator` |
-| Sessions | `startSession(courseId, name)`, `joinSession(code)`, `openSession`, `endSession`, `publishSession`, `renameSession`, `deleteSession` |
+| Courses | `createCourse(name, anonymous, questionsShared)`, `joinCourse(code)`, `getCourses`, `getCourse` (with `members`), `updateCourse`, `getRole`, `isCourseEducator` |
+| Sessions | `startSession(courseId, name, requiresCode = false)`, `joinSession(code, courseId = 0)` (non-zero: the code must be that course's), `openSession` (`SessionCodeRequired` for a student on a live code-required session), `endSession`, `publishSession`, `renameSession`, `deleteSession` |
 | Lost pings | `addLost`, `deleteLost` |
 | Questions | `addQuestion`, `editQuestion`, `deleteQuestion` |
 | Answers | `addAnswer`, `editAnswer`, `deleteAnswer` |
@@ -127,17 +129,17 @@ The app matches a reply to its request by `id` (or by `type` if it sends one req
 | register, login | user | – |
 | logout | – | – |
 | changePassword, updateEmail, deleteAccount | – / user / – | deleteAccount: `loggedOut` to the user's other apps |
-| listCourses, getCourse | `{courses}` / course + `sessions` (summaries) | – |
-| createCourse, joinCourse, updateCourse, deleteCourse | course / course / course / `{courseId}` | `courseChanged` / `courseDeleted` (course members) |
-| startSession | full session | `courseChanged` |
-| joinSession, openSession | full session | `participants` (educator) |
+| listCourses, getCourse | `{courses}` / course + `sessions` (summaries) + `members` (`[{userId, name, role}]`, educator first, never redacted) | – |
+| createCourse, joinCourse, updateCourse, deleteCourse | course / course / course / `{courseId}` | `courseChanged` / `courseDeleted` (course members); joinCourse also `studentJoined` (educator) |
+| startSession (optional `requiresCode`: bool) | full session (with `requiresCode`) | `courseChanged` |
+| joinSession (optional `courseId`), openSession | full session | `participants` (educator); joinSession that enrolls you also `studentJoined` (educator) |
 | closeSession (leave) | – | `participants` |
 | endSession | details | `sessionEnded` (room), `courseChanged` |
-| publishSession | details | `courseChanged` |
+| publishSession | details | `courseChanged`, `sessionPublished` `{courseId, sessionId, name}` (students) |
 | renameSession, deleteSession | details / `{sessionId, courseId}` | `sessionRenamed` / `sessionDeleted` (course) |
 | addLost, deleteLost | ping / `{pingId}` | `lostAdded` / `lostDeleted`, only to whoever may see it (educator gets every ping) |
 | addQuestion, editQuestion, deleteQuestion | question / question / `{questionId}` | `questionAdded` / `questionUpdated` / `questionDeleted`, only to whoever may see it |
-| addAnswer, editAnswer, deleteAnswer | the whole question with its answers | `answerAdded` / `answerUpdated` / `answerDeleted` (whole question) |
+| addAnswer, editAnswer, deleteAnswer | the whole question with its answers | `answerAdded` / `answerUpdated` / `answerDeleted` (whole question); addAnswer also `questionAnswered` `{courseId, sessionId, questionId, name, text}` to the asker's apps (not when they answered it themselves, not in review) |
 | attachRecording, removeRecording, checkRecording | details (with recording) | – |
 | linkPanoptoFolder | course | `courseChanged` |
 
@@ -156,16 +158,18 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 5. `busyChanged(bool)` → optionally disable buttons while waiting.
 6. **Destructive actions must ask first** (rubric): `deleteAccount`, `deleteCourse`, `endSession`, `deleteSession`, `deleteQuestion`, `deleteAnswer`, `deleteLost`, `removeRecording`. Use a `QMessageBox::question` before calling the slot.
 
-`MainWindow` already switches pages on `pageChanged(page)` and shows the "Can't reach the server" banner on `connectionChanged(false)`. Each page below replaces a placeholder in `MainWindow`.
+`MainWindow` already switches pages on `pageChanged(page)` and shows the "Can't reach the server" banner on `connectionChanged(false)`. Each page below replaces a placeholder in `MainWindow`. On `notice(SessionEndedByEducator)` it covers the window with "Your educator has ended the session" and one Continue button.
+
+**Top bar (`NavBar`), inside a course:** the people list (`getOpenCourse()->members`) and the settings cog (`CourseSettingsMenu`). The cog holds the educator's `updateCourse(name, anon, shared)` and `deleteCourse()`, and for everyone `getNotificationSettings(courseId)` / `setNotificationSettings(courseId, settings)`: students see Session published and Your questions answered, the educator sees Student joined.
 
 | `Page` | Shows (getters) | Calls (slots) |
 |---|---|---|
 | `Login` (done: `LoginPage`) | – | `logIn(name, pw)`, `registerUser(name, pw, email)` |
-| `Courses` (My Courses) | `getUser()`, `getCourses()` (each `Course`: name, `getRole()`, code if educator) | `openCourse(id)`, `createCourse(name, anonymous, shared)`, `joinCourse(code)`, `joinSession(code)`, `logOut()`, account: `changePassword(old, new)`, `updateEmail(email)`, `deleteAccount(pw)` |
-| `Course` | `getOpenCourse()` (course + its toggles, code, `hasPanoptoFolder()`), `getVisibleSessions()` (rows: `ViewText::formatSessionRow`), `getRole()` | `goHome()`, `openSession(id)`, `setSessionSearch(text)`; educator: `startSession(name)`, `renameSession(id, name)`, `deleteSession(id)`, `updateCourse(name, anon, shared)`, `deleteCourse()` |
+| `Courses` (My Courses) | `getUser()`, `getCourses()` (each `Course`: name, `getRole()`, code if educator) | `openCourse(id)`, `createCourse(name, anonymous, shared)`, `joinCourse(code)`, `logOut()`, account: `changePassword(old, new)`, `updateEmail(email)`, `deleteAccount(pw)` |
+| `Course` | `getOpenCourse()` (course + its toggles, code, `hasPanoptoFolder()`, members), `getVisibleSessions()` (rows: `ViewText::formatSessionRow`), `getRole()`, `knowsSessionCode(id)` (ask for the code only when the live session requires it and it isn't known) | `goHome()`, `openSession(id)`, `joinSession(code)` (sends this course's id), `setSessionSearch(text)`; educator: `startSession(name, requiresCode)`, `renameSession(id, name)`, `deleteSession(id)` |
 | `StudentLive` | `getOpenSession()` (status line: `ViewText::formatLiveStatus`; only your own pings and questions) | `pressLost()`, `askQuestion(text)`, `editQuestion(id, text)`, `deleteQuestion(id)`, `deleteLost(id)`, `leaveSession()` |
-| `EducatorLive` | `getOpenSession()` (code, counts), `getTimeline()` so far, `getParticipants()` (+ `participantsChanged()`) | `endSession()`, `leaveSession()` |
-| `SessionViewer` (review for the educator, published for everyone) | `getOpenSession()`, `getTimeline()` + `Timeline::getPeakIndex(...)` (bars), `getVisibleQuestions()` (each with its answers; authors via `ViewText::formatAuthor`), `getRole()` | `jumpTo(seconds)` (timeline or question click), `setQuestionSearch(text, unansweredOnly)`, `addAnswer(qid, text)`, `editAnswer(id, text)`, `deleteAnswer(id)`, `leaveSession()`; educator: `deleteQuestion(id)`, `publishSession()`, `attachRecording(url, startsAt)`, `removeRecording()`, `linkPanoptoFolder(lectureLink)` (setup card, when `!hasPanoptoFolder()`), `findRecording()` |
+| `EducatorLive` | `getOpenSession()` (code to click-copy, counts: `ViewText::formatLiveCounts`, start time for the ticking timer), `getTimeline()` so far (with the legend), `getParticipants()` (+ `participantsChanged()`) | `endSession()`, `leaveSession()` |
+| `SessionViewer` (review for the educator, published for everyone) | `getOpenSession()`, `getTimeline()` + `Timeline::getPeakIndex(...)` (bars, with `TimelineWidget::makeLegend` by the heading), `getVisibleQuestions()` (each with its answers; authors via `ViewText::formatAuthor`), `getRole()` | `jumpTo(seconds)` (timeline or question click), `setQuestionSearch(text, unansweredOnly)`, `addAnswer(qid, text)`, `editAnswer(id, text)`, `deleteAnswer(id)`, `leaveSession()`; educator: `deleteQuestion(id)`, `publishSession()`, `attachRecording(url, startsAt)`, `removeRecording()`, `linkPanoptoFolder(lectureLink)` (setup card, when `!hasPanoptoFolder()`), `findRecording()` |
 
 **Video:** `playRecording(url)` means "play this Panopto link" (it already starts 10 s before the moment). The player is a `QWebEngineView` loading the full viewer page, as in the Nov 20 spike (`deliverables/Final/video-spike/`). Needs `Qt6::WebEngineWidgets`.
 
@@ -179,7 +183,7 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 - Controller: whole user flows against a real server (`tests/test_e2e.cpp`).
 - View: `ViewText` has a sentence for every error and notice (`test_viewtext.cpp`); pages are checked by hand (README).
 
-## 9. Decisions made (Nov 10 – Nov 26)
+## 9. Decisions made (Nov 10 – Nov 29)
 
 1. Anonymous hides students' names from other students only; the educator still sees them.
 2. Recordings: auto-match from the course's Panopto folder is the main flow; the educator links the folder once by pasting a lecture link; paste link + offset is the fallback. No timer: the educator presses Find recording.
@@ -191,3 +195,7 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 8. I'm Lost presses never show a name, even in a named course (only counts matter).
 9. A live session can't be deleted (end it first). An old M2 database file is refused, not migrated.
 10. Times in messages are ms since 1970, always whole seconds. Failed replies keep `type`, `ok`, `error` and `code`.
+11. The people list is never anonymous: Anonymous covers only questions, Lost presses and answers inside sessions.
+12. Requiring the session code is per session, chosen when it starts, so the educator can make sure students are in the room. Students join live sessions from the course page; a code typed there must be that course's.
+13. Notification settings are per user and course, kept on the device (`QSettings`), and each role sees only its own kinds.
+14. When the educator ends a session, students in it get a full-window message with one Continue button instead of only a notice line.

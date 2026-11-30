@@ -6,7 +6,6 @@
 #include <chrono>
 
 #include <QDateTime>
-#include <QTimeZone>
 
 #include "error.h"
 #include "viewtext.h"
@@ -134,7 +133,7 @@ TEST_CASE("ViewText: when a course was created") {
     Course course(1, "CSCI 187");
     CHECK(ViewText::formatCourseCreated(course) == "");  // not sent: no line
     // Noon UTC, so it's the same date in any time zone the tests run in.
-    const QDateTime noon(QDate(2026, 11, 15), QTime(12, 0), QTimeZone::UTC);
+    const QDateTime noon(QDate(2026, 11, 15), QTime(12, 0), Qt::UTC);
     course.setCreatedTime(std::chrono::system_clock::time_point(
         std::chrono::milliseconds(noon.toMSecsSinceEpoch())));
     CHECK(ViewText::formatCourseCreated(course) == "Course created on November 15, 2026");

@@ -54,7 +54,11 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     auto* leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 8, 0);
 
-    leftLayout->addWidget(makeHeading("Confusion timeline", UiFont::kSubheading));
+    auto* timelineHeader = new QHBoxLayout;
+    timelineHeader->addWidget(makeHeading("Confusion timeline", UiFont::kSubheading));
+    timelineHeader->addStretch();
+    timelineHeader->addWidget(TimelineWidget::makeLegend(left));
+    leftLayout->addLayout(timelineHeader);
     timeline = new TimelineWidget(left);
     leftLayout->addWidget(timeline);
     peakLabel = new QLabel(left);

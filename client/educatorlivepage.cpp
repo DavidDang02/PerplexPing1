@@ -52,7 +52,11 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     statusLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(statusLabel);
 
-    layout->addWidget(makeHeading("Timeline so far", UiFont::kSubheading));
+    auto* timelineHeader = new QHBoxLayout;
+    timelineHeader->addWidget(makeHeading("Timeline so far", UiFont::kSubheading));
+    timelineHeader->addStretch();
+    timelineHeader->addWidget(TimelineWidget::makeLegend(this));
+    layout->addLayout(timelineHeader);
     timeline = new TimelineWidget(this);
     timeline->setClickable(false);  // nothing to play while it's live
     layout->addWidget(timeline);

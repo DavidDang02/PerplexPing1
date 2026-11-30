@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
@@ -12,7 +14,31 @@ namespace {
 const QColor kLostColor(0xd9, 0x48, 0x41);
 const QColor kQuestionColor(0x3b, 0x7d, 0xd8);
 const QColor kPeakOutline(0x20, 0x20, 0x20);
+
+// One legend entry: a coloured square and its name.
+void addLegendEntry(QHBoxLayout* layout, const QColor& color, const QString& text,
+                    QWidget* parent) {
+    auto* square = new QLabel(parent);
+    square->setFixedSize(12, 12);
+    square->setStyleSheet(QString("background-color: %1; border-radius: 2px;").arg(color.name()));
+    auto* label = new QLabel(text, parent);
+    label->setStyleSheet("color: palette(placeholder-text);");
+    layout->addWidget(square);
+    layout->addSpacing(2);
+    layout->addWidget(label);
+}
 }  // namespace
+
+QWidget* TimelineWidget::makeLegend(QWidget* parent) {
+    auto* legend = new QWidget(parent);
+    auto* layout = new QHBoxLayout(legend);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    addLegendEntry(layout, kLostColor, "Lost pings", legend);
+    layout->addSpacing(12);
+    addLegendEntry(layout, kQuestionColor, "Questions", legend);
+    return legend;
+}
 
 TimelineWidget::TimelineWidget(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);

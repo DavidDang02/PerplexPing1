@@ -57,7 +57,11 @@ protected:
 
 private:
     QFrame* makePopup();
+    // Under `anchor`, kept inside the app's window (narrowed and shortened
+    // if the window is small). Closed again when the app loses focus or the
+    // window moves or resizes (hidePopups).
     void showPopup(QFrame* popup, QWidget* anchor);
+    void hidePopups();
     void refreshNotifications();
     void refreshMembers();  // the people list, from the open course
     void refreshPageControls();  // the back arrow and the role in the middle

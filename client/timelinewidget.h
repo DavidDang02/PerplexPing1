@@ -22,6 +22,9 @@ public:
     void setBuckets(const std::vector<Timeline::Bucket>& buckets, int peakIndex);
     // false: no hand cursor, no clicks (the educator's live view).
     void setClickable(bool clickable);
+    // A small key for the bars' colours: "■ Lost pings  ■ Questions". Put it
+    // by the timeline's heading.
+    static QWidget* makeLegend(QWidget* parent);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

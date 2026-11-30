@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QApplication>
 #include <QEvent>
 #include <QFont>
 #include <QHBoxLayout>
@@ -13,7 +14,6 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
-#include <QScreen>
 #include <QHeaderView>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -381,6 +381,13 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
         }
     });
     connect(controller, &AppController::stateChanged, this, &NavBar::refresh);
+    // A Qt::Popup is its own window: without this it stays on screen over
+    // other apps when you switch away.
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive) {
+            hidePopups();
+        }
+    });
 
     updateIcons();
     refreshNotifications();
@@ -396,15 +403,40 @@ QFrame* NavBar::makePopup() {
 }
 
 void NavBar::showPopup(QFrame* popup, QWidget* anchor) {
-    popup->adjustSize();
-    // Right edge under the icon's right edge, kept on screen.
-    QPoint pos = anchor->mapToGlobal(QPoint(anchor->width() - popup->width(), anchor->height() + 4));
-    if (const QScreen* screen = anchor->screen()) {
-        const QRect area = screen->availableGeometry();
-        pos.setX(std::max(area.left(), std::min(pos.x(), area.right() - popup->width())));
+    QWidget* win = window();
+    win->installEventFilter(this);  // close on move or resize (once per filter)
+
+    // The window's inside, in screen coordinates, less a small margin.
+    constexpr int kMargin = 8;
+    const QRect inside = QRect(win->mapToGlobal(QPoint(0, 0)), win->size())
+                             .adjusted(kMargin, 0, -kMargin, -kMargin);
+    const int top = anchor->mapToGlobal(QPoint(0, anchor->height() + 4)).y();
+
+    // Each popup's own width limits, remembered the first time, so a small
+    // window can narrow it and a bigger one gives the width back.
+    if (!popup->property("naturalMinWidth").isValid()) {
+        popup->setProperty("naturalMinWidth", popup->minimumWidth());
+        popup->setProperty("naturalMaxWidth", popup->maximumWidth());
     }
-    popup->move(pos);
+    const int availableWidth = std::max(0, inside.width());
+    const int availableHeight = std::max(0, inside.bottom() - top);
+    popup->setMinimumWidth(std::min(popup->property("naturalMinWidth").toInt(), availableWidth));
+    popup->setMaximumWidth(std::min(popup->property("naturalMaxWidth").toInt(), availableWidth));
+    popup->setMaximumHeight(availableHeight);  // lists inside scroll
+    popup->adjustSize();
+
+    // Right edge under the icon's right edge, kept inside the window.
+    int x = anchor->mapToGlobal(QPoint(anchor->width(), 0)).x() - popup->width();
+    x = std::max(inside.left(), std::min(x, inside.right() + 1 - popup->width()));
+    popup->move(x, top);
     popup->show();
+}
+
+void NavBar::hidePopups() {
+    bellPopup->hide();
+    membersPopup->hide();
+    userPopup->hide();
+    settingsMenu->hide();
 }
 
 bool NavBar::showError(const QString& request, Error error) {
@@ -416,6 +448,13 @@ bool NavBar::eventFilter(QObject* watched, QEvent* event) {
     // stay bold while it is open).
     if (watched == bellPopup && event->type() == QEvent::Hide) {
         controller->markNotificationsRead();
+    }
+    // The window moved, resized or went away: the popups would be left
+    // floating where it was.
+    if (watched == window() && (event->type() == QEvent::Move || event->type() == QEvent::Resize ||
+                                event->type() == QEvent::Hide ||
+                                event->type() == QEvent::WindowStateChange)) {
+        hidePopups();
     }
     return QFrame::eventFilter(watched, event);
 }
