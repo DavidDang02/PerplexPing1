@@ -7,7 +7,7 @@ How the code is organized. What users can do and every rule (U1, S9, ...) is in 
 PerplexPing is two programs that talk over a WebSocket:
 
 ```
- app (one per person)                                   perplexping_server (one per class)
+ app (one per person)                                   perplexping_server (one, shared)
  ┌──────────────────────────────────────────┐           ┌──────────────────────────────────────────┐
  │ View      MainWindow + pages, ViewText    │           │ PerplexServer   sockets, routing, pushes  │
  │   │ slot calls      ▲ signals + getters   │           │   │ one AppModel per connection           │

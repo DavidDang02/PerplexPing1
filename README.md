@@ -12,7 +12,7 @@ Students press **I'm Lost** or ask a question during a lecture, without raising 
 
 The SQLite driver comes with Qt on macOS and Windows.
 
-PerplexPing has two programs: **`perplexping_server`** (owns the database, one per class) and **`app`** (one per person). Start the server first, then any number of apps.
+PerplexPing has two programs: **`perplexping_server`** (one shared server that holds every course and owns the database) and **`app`** (one per person). Start the server first, then any number of apps.
 
 ## Setup and run
 
