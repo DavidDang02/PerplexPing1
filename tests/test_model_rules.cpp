@@ -259,3 +259,39 @@ TEST_CASE("U8: an educator deletes their courses before their account") {
     // A student who only takes courses can leave at any time.
     CHECK(c.ana.deleteAccount("password123") == Error::None);
 }
+
+TEST_CASE("Require the session code: students join only with the code of that course's session") {
+    Class c;
+    c.seconds += 3600;
+    REQUIRE(c.prof.endSession(c.sessionId).isOk());
+    c.seconds += 60;
+    const auto started = c.prof.startSession(c.courseId, "Lecture 2", /*requiresCode=*/true);
+    REQUIRE(started.isOk());
+    const int id = started.value.session.getId();
+    CHECK(started.value.session.requiresCode());
+    const std::string code = c.db.getSession(id).value.getJoinCode();
+    const auto list = c.ana.getCourse(c.courseId);
+    REQUIRE(list.isOk());
+    CHECK(list.value.sessions.front().requiresCode);
+
+    // Opening it without the code: no. The educator never needs it.
+    CHECK(c.ana.openSession(id).error == Error::SessionCodeRequired);
+    CHECK(c.prof.openSession(id).isOk());
+
+    // A wrong code, or this code checked against another course: no.
+    const auto other = c.prof.createCourse("CSCI 60", false, true);
+    REQUIRE(other.isOk());
+    CHECK(c.ana.joinSession("000000", c.courseId).error == Error::NoSuchSessionCode);
+    CHECK(c.ana.joinSession(code, other.value.getId()).error == Error::NoSuchSessionCode);
+    // The right code for this course: in.
+    const auto in = c.ana.joinSession(code, c.courseId);
+    REQUIRE(in.isOk());
+    CHECK(in.value.session.getId() == id);
+    CHECK(c.ana.addLost(id).isOk());
+
+    // Once ended and published, it opens as usual.
+    c.seconds += 3600;
+    REQUIRE(c.prof.endSession(id).isOk());
+    REQUIRE(c.prof.publishSession(id).isOk());
+    CHECK(c.bob.openSession(id).isOk());
+}

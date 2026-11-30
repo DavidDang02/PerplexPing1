@@ -116,7 +116,9 @@ inline const QString kCourseChanged = QStringLiteral("courseChanged");
 inline const QString kSessionOpened = QStringLiteral("sessionOpened");
 inline const QString kSessionClosed = QStringLiteral("sessionClosed");
 inline const QString kSessionEnded = QStringLiteral("sessionEnded");
-inline const QString kSessionPublished = QStringLiteral("sessionPublished");
+inline const QString kSessionPublished = QStringLiteral("sessionPublished");  // push to students
+inline const QString kStudentJoined = QStringLiteral("studentJoined");        // push to the educator
+inline const QString kQuestionAnswered = QStringLiteral("questionAnswered");  // push to the asker
 inline const QString kSessionRenamed = QStringLiteral("sessionRenamed");
 inline const QString kSessionDeleted = QStringLiteral("sessionDeleted");
 inline const QString kParticipants = QStringLiteral("participants");
@@ -161,6 +163,8 @@ inline const QString kRole = QStringLiteral("role");  // in a course: "educator"
 inline const QString kAnonymous = QStringLiteral("anonymous");
 inline const QString kQuestionsShared = QStringLiteral("questionsShared");
 inline const QString kEducatorId = QStringLiteral("educatorId");
+inline const QString kEducatorName = QStringLiteral("educatorName");
+inline const QString kCreatedTime = QStringLiteral("createdTime");
 inline const QString kStudentIds = QStringLiteral("studentIds");
 inline const QString kSessionIds = QStringLiteral("sessionIds");
 inline const QString kLiveSessionId = QStringLiteral("liveSessionId");
@@ -169,6 +173,7 @@ inline const QString kFolderId = QStringLiteral("folderId");                // i
 
 inline const QString kSession = QStringLiteral("session");
 inline const QString kSessions = QStringLiteral("sessions");
+inline const QString kMembers = QStringLiteral("members");  // [{userId, name, role}]
 inline const QString kSessionId = QStringLiteral("sessionId");
 inline const QString kHostId = QStringLiteral("hostId");
 inline const QString kStartTime = QStringLiteral("startTime");
@@ -178,6 +183,7 @@ inline const QString kPublishedTime = QStringLiteral("publishedTime");
 inline const QString kLostCount = QStringLiteral("lostCount");
 inline const QString kQuestionCount = QStringLiteral("questionCount");
 inline const QString kHasRecording = QStringLiteral("hasRecording");
+inline const QString kRequiresCode = QStringLiteral("requiresCode");  // students must type the session code
 inline const QString kNewlyEnrolled = QStringLiteral("newlyEnrolled");
 inline const QString kCount = QStringLiteral("count");
 inline const QString kOk = QStringLiteral("ok");
@@ -238,6 +244,7 @@ QJsonArray toJson(const std::vector<RecordingCandidate>& candidates);
 QJsonArray toJson(const std::vector<Course>& courses);
 QJsonArray toJson(const std::vector<SessionSummary>& summaries);
 QJsonArray toJson(const std::vector<Participant>& participants);
+QJsonArray toJson(const std::vector<CourseMember>& members);
 
 // A missing or wrongly typed field becomes that type's zero ("" / 0 /
 // false); these never throw. Check required fields with hasFields() first.
@@ -254,6 +261,7 @@ std::vector<RecordingCandidate> candidatesFromJson(const QJsonArray& json);
 std::vector<Course> coursesFromJson(const QJsonArray& json);
 std::vector<SessionSummary> summariesFromJson(const QJsonArray& json);
 std::vector<Participant> participantsFromJson(const QJsonArray& json);
+std::vector<CourseMember> membersFromJson(const QJsonArray& json);
 
 // Times <-> milliseconds since 1970 UTC.
 qint64 toMs(std::chrono::system_clock::time_point time);

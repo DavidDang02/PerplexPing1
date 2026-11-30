@@ -326,8 +326,15 @@ VALUES (:name, :code, :anon, :shared, :educator, :created);)sql");
     course.setAnonymous(anonymous);
     course.setQuestionsShared(questionsShared);
     course.setEducatorId(educatorUserId);
+    QSqlQuery educator(this->db);
+    educator.prepare("SELECT user_name FROM Users WHERE user_id = :uid;");
+    educator.bindValue(":uid", educatorUserId);
+    if (educator.exec() && educator.next()) {
+        course.setEducatorName(educator.value(0).toString().toStdString());
+    }
     course.setRole(CourseRole::Educator);
-    // created_time is stored in the DB but not exposed on the Course model object.
+    // Stored to the second, so round it the same way a reload would.
+    course.setCreatedTime(convertStringToTime(convertTimeToString(createdTime)));
     return Result<Course>(std::move(course));
 }
 
@@ -335,7 +342,8 @@ Result<Course> Database::getCourse(int courseId, int userId) {
     QSqlQuery query(this->db);
     query.prepare(R"sql(
 SELECT course_id, course_name, course_join_code, is_anonymous,
-       questions_shared, educator_id, created_time, panopto_folder_id
+       questions_shared, educator_id, created_time, panopto_folder_id,
+       (SELECT user_name FROM Users WHERE user_id = Courses.educator_id)
 FROM Courses WHERE course_id = :id;)sql");
     query.bindValue(":id", courseId);
     if (!query.exec() || !query.next()) {
@@ -350,6 +358,8 @@ FROM Courses WHERE course_id = :id;)sql");
     course.setQuestionsShared(query.value(4).toInt());
     course.setEducatorId(query.value(5).toInt());
         course.setPanoptoFolderId(query.value(7).toString().toStdString());
+        course.setEducatorName(query.value(8).toString().toStdString());  // NULL (deleted) -> ""
+        course.setCreatedTime(convertStringToTime(query.value(6).toString().toStdString()));
 
     if (course.getEducatorId() != 0 && course.getEducatorId() == userId) {
         course.setRole(CourseRole::Educator);
@@ -404,7 +414,8 @@ Result<Course> Database::findCourseByJoinCode(const std::string& joinCode, int u
     QSqlQuery query(this->db);
     query.prepare(R"sql(
 SELECT course_id, course_name, course_join_code, is_anonymous,
-       questions_shared, educator_id, created_time, panopto_folder_id
+       questions_shared, educator_id, created_time, panopto_folder_id,
+       (SELECT user_name FROM Users WHERE user_id = Courses.educator_id)
 FROM Courses WHERE course_join_code = :code;)sql");
     query.bindValue(":code", QString::fromStdString(joinCode));
     if (!query.exec() || !query.next()) {
@@ -419,6 +430,8 @@ FROM Courses WHERE course_join_code = :code;)sql");
     course.setQuestionsShared(query.value(4).toInt());
     course.setEducatorId(query.value(5).toInt());
         course.setPanoptoFolderId(query.value(7).toString().toStdString());
+        course.setEducatorName(query.value(8).toString().toStdString());  // NULL (deleted) -> ""
+        course.setCreatedTime(convertStringToTime(query.value(6).toString().toStdString()));
 
     if (course.getEducatorId() != 0 && course.getEducatorId() == userId) {
         course.setRole(CourseRole::Educator);
@@ -455,13 +468,15 @@ Result<std::vector<Course>> Database::listCoursesForUser(int userId) {
     QSqlQuery query(this->db);
     query.prepare(R"sql(
 SELECT c.course_id, c.course_name, c.course_join_code, c.is_anonymous,
-       c.questions_shared, c.educator_id, c.created_time, c.panopto_folder_id
+       c.questions_shared, c.educator_id, c.created_time, c.panopto_folder_id,
+       (SELECT user_name FROM Users WHERE user_id = c.educator_id)
 FROM Courses c
 JOIN CourseMembers cm ON c.course_id = cm.course_id
 WHERE cm.user_id = :uid
 UNION
 SELECT c.course_id, c.course_name, c.course_join_code, c.is_anonymous,
-       c.questions_shared, c.educator_id, c.created_time, c.panopto_folder_id
+       c.questions_shared, c.educator_id, c.created_time, c.panopto_folder_id,
+       (SELECT user_name FROM Users WHERE user_id = c.educator_id)
 FROM Courses c
 WHERE c.educator_id = :uid
 ORDER BY c.course_name COLLATE NOCASE;)sql");
@@ -479,6 +494,8 @@ ORDER BY c.course_name COLLATE NOCASE;)sql");
         course.setQuestionsShared(query.value(4).toInt());
         course.setEducatorId(query.value(5).toInt());
         course.setPanoptoFolderId(query.value(7).toString().toStdString());
+        course.setEducatorName(query.value(8).toString().toStdString());  // NULL (deleted) -> ""
+        course.setCreatedTime(convertStringToTime(query.value(6).toString().toStdString()));
 
         if (course.getEducatorId() != 0 && course.getEducatorId() == userId) {
             course.setRole(CourseRole::Educator);
@@ -524,22 +541,39 @@ ORDER BY c.course_name COLLATE NOCASE;)sql");
     return Result<std::vector<Course>>(std::move(courses));
 }
 
-bool Database::addMissingColumns() {
+bool Database::hasColumn(const QString& table, const QString& column) {
     QSqlQuery info(this->db);
-    if (!info.exec("PRAGMA table_info(Courses);")) {
+    if (!info.exec("PRAGMA table_info(" + table + ");")) {
         return false;
     }
     while (info.next()) {
-        if (info.value(1).toString() == "panopto_folder_id") {
+        if (info.value(1).toString() == column) {
             return true;
         }
     }
-    QSqlQuery alter(this->db);
-    if (!alter.exec("ALTER TABLE Courses ADD COLUMN panopto_folder_id TEXT "
-                    "CHECK (panopto_folder_id IS NULL OR length(panopto_folder_id) <= 64);")) {
-        std::cerr << "Database::open: could not add Courses.panopto_folder_id: "
-                  << alter.lastError().text().toStdString() << std::endl;
-        return false;
+    return false;
+}
+
+bool Database::addMissingColumns() {
+    // Each is added only if missing, keeping every row.
+    struct Added { const char* table; const char* column; const char* definition; };
+    static const Added added[] = {
+        // "Find recording" (Nov 27).
+        {"Courses", "panopto_folder_id",
+         "TEXT CHECK (panopto_folder_id IS NULL OR length(panopto_folder_id) <= 64)"},
+        // "Require the session code to join" (Nov 28).
+        {"Sessions", "requires_code", "INTEGER NOT NULL DEFAULT 0 CHECK (requires_code IN (0, 1))"},
+    };
+    for (const Added& a : added) {
+        if (hasColumn(a.table, a.column)) {
+            continue;
+        }
+        QSqlQuery alter(this->db);
+        if (!alter.exec(QString("ALTER TABLE %1 ADD COLUMN %2 %3;").arg(a.table, a.column, a.definition))) {
+            std::cerr << "Database::open: could not add " << a.table << "." << a.column << ": "
+                      << alter.lastError().text().toStdString() << std::endl;
+            return false;
+        }
     }
     return true;
 }
@@ -636,7 +670,8 @@ CourseRole Database::getRole(int courseId, int userId) {
 
 Result<Session> Database::createSession(int courseId, int hostId, const std::string& name,
                                   const std::string& joinCode,
-                                  Clock::time_point startTime) {
+                                  Clock::time_point startTime,
+                                  bool requiresCode) {
     QSqlQuery liveCheck(this->db);
     liveCheck.prepare("SELECT 1 FROM Sessions WHERE course_id = :cid AND end_date IS NULL;");
     liveCheck.bindValue(":cid", courseId);
@@ -654,8 +689,9 @@ Result<Session> Database::createSession(int courseId, int hostId, const std::str
     QSqlQuery insert(this->db);
     insert.prepare(
         R"sql(
-INSERT INTO Sessions (course_id, host_id, session_name, join_code, status, start_date)
-VALUES (:cid, :host, :name, :code, 'live', :start);)sql");
+INSERT INTO Sessions (course_id, host_id, session_name, join_code, status, start_date, requires_code)
+VALUES (:cid, :host, :name, :code, 'live', :start, :req);)sql");
+    insert.bindValue(":req", requiresCode ? 1 : 0);
     insert.bindValue(":cid", courseId);
     insert.bindValue(":host", hostId);
     insert.bindValue(":name", QString::fromStdString(name));
@@ -673,6 +709,7 @@ VALUES (:cid, :host, :name, :code, 'live', :start);)sql");
     session.setCourseId(courseId);
     session.setName(name);
     session.setJoinCode(joinCode);
+    session.setRequiresCode(requiresCode);
     // status is Live by default from constructor
     return Result<Session>(std::move(session));
 }
@@ -681,7 +718,8 @@ Result<Session> Database::getSession(int sessionId) {
     QSqlQuery query(this->db);
     query.prepare(R"sql(
 SELECT session_id, course_id, host_id, session_name, join_code, status,
-       start_date, end_date, published_at, recording_url, recording_offset, recording_source
+       start_date, end_date, published_at, recording_url, recording_offset, recording_source,
+       requires_code
 FROM Sessions WHERE session_id = :id;)sql");
     query.bindValue(":id", sessionId);
     if (!query.exec() || !query.next()) {
@@ -694,7 +732,8 @@ Result<Session> Database::findLiveSessionByJoinCode(const std::string& joinCode)
     QSqlQuery query(this->db);
     query.prepare(R"sql(
 SELECT session_id, course_id, host_id, session_name, join_code, status,
-       start_date, end_date, published_at, recording_url, recording_offset, recording_source
+       start_date, end_date, published_at, recording_url, recording_offset, recording_source,
+       requires_code
 FROM Sessions WHERE join_code = :code AND end_date IS NULL;)sql");
     query.bindValue(":code", QString::fromStdString(joinCode));
     if (!query.exec() || !query.next()) {
@@ -811,7 +850,7 @@ Result<std::vector<SessionSummary>> Database::listSessionsForCourse(int courseId
     std::vector<SessionSummary> summaries;
     QSqlQuery query(this->db);
     query.prepare(R"sql(
-SELECT session_id, session_name, status, start_date, end_date
+SELECT session_id, session_name, status, start_date, end_date, requires_code
 FROM Sessions WHERE course_id = :cid ORDER BY start_date DESC;)sql");
     query.bindValue(":cid", courseId);
     if (!query.exec()) {
@@ -826,6 +865,7 @@ FROM Sessions WHERE course_id = :cid ORDER BY start_date DESC;)sql");
         if (!query.value(4).isNull()) {
             s.endTime = convertStringToTime(query.value(4).toString().toStdString());
         }
+        s.requiresCode = query.value(5).toInt() == 1;
 
         QSqlQuery c1(this->db);
         c1.prepare("SELECT COUNT(*) FROM SessionLostPings WHERE session_id = :sid;");
@@ -845,6 +885,33 @@ FROM Sessions WHERE course_id = :cid ORDER BY start_date DESC;)sql");
         summaries.push_back(std::move(s));
     }
     return Result<std::vector<SessionSummary>>(std::move(summaries));
+}
+
+Result<std::vector<CourseMember>> Database::listCourseMembers(int courseId) {
+    std::vector<CourseMember> members;
+    QSqlQuery query(this->db);
+    query.prepare(R"sql(
+SELECT u.user_id, u.user_name, 0 AS student
+FROM Courses c JOIN Users u ON u.user_id = c.educator_id
+WHERE c.course_id = :cid
+UNION ALL
+SELECT u.user_id, u.user_name, 1 AS student
+FROM CourseMembers m JOIN Users u ON u.user_id = m.user_id
+WHERE m.course_id = :cid2
+ORDER BY student, user_name COLLATE NOCASE;)sql");
+    query.bindValue(":cid", courseId);
+    query.bindValue(":cid2", courseId);
+    if (!query.exec()) {
+        return Result<std::vector<CourseMember>>(Error::StorageError);
+    }
+    while (query.next()) {
+        CourseMember member;
+        member.userId = query.value(0).toInt();
+        member.name = query.value(1).toString().toStdString();
+        member.role = query.value(2).toInt() == 0 ? CourseRole::Educator : CourseRole::Student;
+        members.push_back(std::move(member));
+    }
+    return Result<std::vector<CourseMember>>(std::move(members));
 }
 
 Result<bool> Database::setSessionEnd(int sessionId, Clock::time_point endTime) {
@@ -1163,7 +1230,8 @@ static SessionStatus statusFromText(const std::string& text) {
 Session Database::parseSessionFromQuery(QSqlQuery& query) {
     // Columns: session_id(0), course_id(1), host_id(2), session_name(3),
     //          join_code(4), status(5), start_date(6), end_date(7),
-    //          published_at(8), recording_url(9), recording_offset(10), recording_source(11)
+    //          published_at(8), recording_url(9), recording_offset(10), recording_source(11),
+    //          requires_code(12)
     int id = query.value(0).toInt();
     int courseId = query.value(1).toInt();
     int hostId = query.value(2).isNull() ? 0 : query.value(2).toInt();
@@ -1176,6 +1244,7 @@ Session Database::parseSessionFromQuery(QSqlQuery& query) {
     session.setCourseId(courseId);
     session.setName(name);
     session.setJoinCode(joinCode);
+    session.setRequiresCode(query.value(12).toInt() == 1);
 
     if (statusStr == "in_review" || statusStr == "published") {
         Clock::time_point endTime;
@@ -1273,6 +1342,7 @@ CREATE TABLE IF NOT EXISTS Sessions (
     recording_url    TEXT,
     recording_offset INTEGER,
     recording_source TEXT CHECK (recording_source IN ('manual', 'panopto')),
+    requires_code    INTEGER NOT NULL DEFAULT 0 CHECK (requires_code IN (0, 1)),
     CHECK ((status = 'live') = (end_date IS NULL)),
     CHECK ((status = 'published') = (published_at IS NOT NULL)),
     CHECK ((recording_url IS NULL) = (recording_offset IS NULL)),

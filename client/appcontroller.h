@@ -31,6 +31,8 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
+#include <QSettings>
 #include <QString>
 #include <QUrl>
 
@@ -42,6 +44,38 @@
 
 class ServerClient;
 class PanoptoClient;
+
+// One entry in the navigation bar's bell menu. Data only: the view words it
+// (ViewText::formatNotification). Kept in memory for this login only.
+struct AppNotification {
+    enum class Kind {
+        StudentJoinedCourse,   // educator: a student joined one of your courses
+        StudentJoinedSession,  // educator: a student came into your live session
+        SessionPublished,      // student: a session of your course was published
+        QuestionAnswered,      // someone else answered a question you asked
+    };
+    Kind kind = Kind::SessionPublished;
+    int courseId = 0;
+    int sessionId = 0;          // 0 for StudentJoinedCourse
+    std::string courseName;     // "" if the course isn't in My Courses yet
+    std::string sessionName;    // "" for StudentJoinedCourse
+    std::string studentName;
+    std::string questionText;   // QuestionAnswered only
+    Session::Clock::time_point time;
+    bool read = false;
+};
+
+// Which notifications a user wants from one course (the settings menu in
+// the navigation bar). Everything is on until turned off.
+struct NotificationSettings {
+    bool sessionPublished = true;   // a session of the course was published
+    bool questionAnswered = true;   // someone answered your question
+    bool studentJoinedSession = true;  // educator: a student came into your live session
+    bool operator==(const NotificationSettings& o) const {
+        return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered &&
+               studentJoinedSession == o.studentJoinedSession;
+    }
+};
 
 class AppController : public QObject {
     Q_OBJECT
@@ -114,8 +148,8 @@ public:
     std::vector<SessionQuestion> getVisibleQuestions() const;
     // The open session's timeline bars and the peak bar (-1 if none).
     std::vector<Timeline::Bucket> getTimeline() const;
-    // The students in the open live session (educator only; names empty in
-    // an anonymous course).
+    // The students in the open live session, with names (educator only; the
+    // educator sees names even in an anonymous course, C7).
     const std::vector<Participant>& getParticipants() const;
     // The role in the open course (None if no course is open).
     CourseRole getRole() const;
@@ -123,12 +157,36 @@ public:
     // this app since it started ("" otherwise; the server keeps only the id).
     QString getPanoptoFolderName() const;
     bool isBusy() const;  // a request this controller sent is still waiting
+    // The bell menu, newest first (at most kMaxNotifications).
+    const std::vector<AppNotification>& getNotifications() const;
+    int getUnreadCount() const;
+    static constexpr int kMaxNotifications = 50;
+    // This user typed the session's code in this run of the app.
+    bool knowsSessionCode(int sessionId) const;
+    // This user's notification settings for a course (defaults if never set).
+    NotificationSettings getNotificationSettings(int courseId) const;
+
+    // Where notification settings are kept between runs (the app passes its
+    // QSettings; not owned). Without one (the tests) they last until the
+    // app quits.
+    void setSettingsStore(QSettings* store);
 
 public slots:
     // ---- Account ----
     void logIn(const QString& name, const QString& password);
     void registerUser(const QString& name, const QString& password, const QString& email);
     void logOut();
+    // ---- Notifications (the bell menu) ----
+    void markNotificationsRead();
+    void clearNotifications();
+    // Goes where the notification points: the published session, or the
+    // course a student joined, or the live session. Index into
+    // getNotifications().
+    void openNotification(int index);
+    // For the logged-in user in this course; applies at once (local to this
+    // computer; the server isn't asked).
+    void setNotificationSettings(int courseId, NotificationSettings settings);
+
     void changePassword(const QString& oldPassword, const QString& newPassword);
     void updateEmail(const QString& email);
     void deleteAccount(const QString& password);  // the page confirms first
@@ -143,7 +201,12 @@ public slots:
     void setSessionSearch(const QString& query);
 
     // ---- Sessions ----
-    void startSession(const QString& name);  // in the open course
+    // In the open course. `requiresCode`: while live, students join only by
+    // typing the session code (so they have to be in class).
+    void startSession(const QString& name, bool requiresCode = false);
+    // By its code (from the course page: it must be that course's live
+    // session). The app remembers the code, so opening the session again
+    // (Join, reconnecting) doesn't ask for it.
     void joinSession(const QString& sessionCode);
     void openSession(int sessionId);
     void leaveSession();  // back to the course page
@@ -189,6 +252,7 @@ signals:
     // Something on the current page changed: redraw it from the getters.
     void stateChanged();
     void participantsChanged();
+    void notificationsChanged();  // the bell menu or its unread count changed
     void connectionChanged(bool connected);
     void busyChanged(bool busy);
     // `request` is the Protocol::Request name that failed (so the page can
@@ -226,6 +290,14 @@ private:
     // a reply to a page load from before then is dropped.
     bool hasMovedSince(int mark) const;
     void clearAll();
+    void addNotification(AppNotification notification);
+    std::string getCourseName(int courseId) const;
+    // openSession's request: kOpenSession, or kJoinSession with the code
+    // typed earlier when the live session requires it. Fills `fields`.
+    QString openRequest(int sessionId, QJsonObject& fields) const;  // from My Courses, "" if not there
+    // Educator in a live session: new names in a fresh participant list.
+    void noticeNewParticipants(const std::vector<Participant>& before,
+                               const std::vector<Participant>& after);
 
     ServerClient* client;
     PanoptoClient* panopto;
@@ -236,6 +308,12 @@ private:
     std::optional<CourseDetail> course;
     std::optional<Session> session;
     std::vector<Participant> participants;
+    int participantsSessionId = 0;  // the session `participants` was last pushed for
+    std::vector<AppNotification> notifications;  // newest first
+    std::map<int, QString> sessionCodes;  // session id -> code this user typed (this login)
+    // (user id, course id) -> settings; only the ones changed from the defaults.
+    std::map<std::pair<int, int>, NotificationSettings> notificationSettings;
+    QPointer<QSettings> settingsStore;
     std::string sessionQuery;
     std::string questionQuery;
     bool unansweredOnly = false;

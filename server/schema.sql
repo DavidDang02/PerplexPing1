@@ -99,6 +99,9 @@ CREATE TABLE Sessions (
     recording_url    TEXT,
     recording_offset INTEGER,
     recording_source TEXT CHECK (recording_source IN ('manual', 'panopto')),
+    -- 1: while live, students join only by typing join_code (set by the
+    -- educator at the start, so students have to be in class to see it).
+    requires_code    INTEGER NOT NULL DEFAULT 0 CHECK (requires_code IN (0, 1)),
     CHECK ((status = 'live') = (end_date IS NULL)),
     CHECK ((status = 'published') = (published_at IS NOT NULL)),
     CHECK ((recording_url IS NULL) = (recording_offset IS NULL)),

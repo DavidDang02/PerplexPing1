@@ -56,6 +56,33 @@ QString formatRole(CourseRole role) {
   return "";
 }
 
+QString formatRoleView(CourseRole role) {
+  return role == CourseRole::None ? QString() : formatRole(role) + " View";
+}
+
+QString formatMemberName(const CourseMember& member, int myUserId) {
+  if (member.name.empty()) {
+    return "Deleted user";
+  }
+  QString name = QString::fromStdString(member.name);
+  if (member.userId != 0 && member.userId == myUserId) {
+    name += " (you)";
+  }
+  return name;
+}
+
+QString formatMemberCounts(const std::vector<CourseMember>& members) {
+  int educators = 0;
+  int students = 0;
+  for (const CourseMember& m : members) {
+    (m.role == CourseRole::Educator ? educators : students) += 1;
+  }
+  auto count = [](int n, const char* one, const char* many) {
+    return QString::number(n) + " " + (n == 1 ? one : many);
+  };
+  return count(educators, "educator", "educators") + "  ·  " + count(students, "student", "students");
+}
+
 QString formatAuthor(AuthorState state, const std::string& name) {
   switch (state) {
     case AuthorState::Known:   return QString::fromStdString(name);
@@ -82,10 +109,161 @@ QString formatSessionRow(const SessionSummary& session) {
                    .arg(formatStatus(session.status));
 }
 
+QString formatLiveCounts(const Session& session) {
+  return QString("Lost: %1  ·  Questions: %2")
+      .arg(session.getPressCount())
+      .arg(session.getQuestionCount());
+}
+
 QString formatLiveStatus(const Session& session) {
   return QString("Live  ·  Lost: %1  ·  Questions: %2")
       .arg(session.getPressCount())
       .arg(session.getQuestionCount());
+}
+
+QString formatCourseRow(const Course& course) {
+  QString row = QString::fromStdString(course.getName()) + "  ·  " + formatRole(course.getRole());
+  if (course.getRole() == CourseRole::Educator && !course.getJoinCode().empty()) {
+    row += "  ·  Course code " + QString::fromStdString(course.getJoinCode());
+  }
+  return row;
+}
+
+QString formatLiveSessionLabel(const SessionSummary& session) {
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      session.startTime.time_since_epoch());
+  return QString::fromStdString(session.name) + "  ·  started " +
+         QDateTime::fromMSecsSinceEpoch(ms.count()).toString("h:mm AP");
+}
+
+QString formatCourseTitle(const Course& course) {
+  QString title = QString::fromStdString(course.getName());
+  if (course.getRole() == CourseRole::Student && !course.getEducatorName().empty()) {
+    title += " - " + QString::fromStdString(course.getEducatorName());
+  }
+  return title;
+}
+
+QString formatCourseCreated(const Course& course) {
+  if (course.getCreatedTime() == Session::Clock::time_point{}) {
+    return "";  // not sent (an older server): say nothing rather than 1970
+  }
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+      course.getCreatedTime().time_since_epoch());
+  return "Course created on " +
+         QDateTime::fromMSecsSinceEpoch(ms.count()).toString("MMMM d, yyyy");
+}
+
+QString formatCourseCardDetail(const Course& course) {
+  if (course.getRole() == CourseRole::Educator && !course.getJoinCode().empty()) {
+    return "Course code " + QString::fromStdString(course.getJoinCode());
+  }
+  return "";
+}
+
+QString formatSessionCardDetail(const SessionSummary& session) {
+  QString when = formatClockTime(session.startTime);
+  if (!session.isLive()) {
+    when += "  ·  " + formatDuration(session.startTime, session.endTime);
+  }
+  const bool placeholder = session.isInReview() && session.lostCount == 0 &&
+                           session.questionCount == 0 && !session.hasRecording;
+  if (placeholder) {
+    return when;
+  }
+  return when + QString("\nLost: %1  ·  Questions: %2")
+                    .arg(session.lostCount)
+                    .arg(session.questionCount);
+}
+
+static QString editedMark(bool edited) {
+  return edited ? QString("  (edited)") : QString();
+}
+
+QString formatLostRow(const Session& session, const LostPing& ping) {
+  return formatOffset(session.getOffsetSeconds(ping.getTime())) + "  ·  I'm lost";
+}
+
+QString formatQuestionRow(const Session& session, const SessionQuestion& question) {
+  return formatOffset(session.getOffsetSeconds(question.getTime())) + "  ·  Q: " +
+         QString::fromStdString(question.getText()) + editedMark(question.isEdited());
+}
+
+QString formatViewerQuestion(const Session& session, const SessionQuestion& question) {
+  return formatOffset(session.getOffsetSeconds(question.getTime())) + "  ·  " +
+         QString::fromStdString(question.getText()) + "  —  " +
+         formatAuthor(question.getAuthorState(), question.getAuthorName()) +
+         editedMark(question.isEdited());
+}
+
+QString formatAnswerRow(const Answer& answer) {
+  QString who = formatAuthor(answer.getAuthorState(), answer.getAuthorName());
+  if (answer.isByEducator()) {
+    who += " (educator)";
+  }
+  return who + ": " + QString::fromStdString(answer.getText()) + editedMark(answer.isEdited());
+}
+
+QString formatBucket(const Timeline::Bucket& bucket, long long bucketSeconds, bool isPeak) {
+  QString text = QString("%1–%2  ·  Lost: %3  ·  Questions: %4")
+                     .arg(formatOffset(bucket.startSeconds))
+                     .arg(formatOffset(bucket.startSeconds + bucketSeconds))
+                     .arg(bucket.lostCount)
+                     .arg(bucket.questionCount);
+  if (isPeak) {
+    text += "  ·  most confusing";
+  }
+  return text;
+}
+
+QString formatRecording(const Recording& recording) {
+  const long long offset = recording.getOffsetSeconds();
+  QString text = offset >= 0
+                     ? "Session starts at " + formatOffset(offset) + " in the video"
+                     : "Session starts " + formatOffset(-offset) + " before the video";
+  text += recording.getSource() == RecordingSource::Panopto ? "  ·  matched from Panopto"
+                                                            : "  ·  pasted link";
+  return text;
+}
+
+QString formatTimeAgo(Session::Clock::time_point time, Session::Clock::time_point now) {
+  const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(now - time).count();
+  if (minutes < 1) {
+    return "Just now";
+  }
+  if (minutes < 60) {
+    return QString("%1 min ago").arg(minutes);
+  }
+  if (minutes < 24 * 60) {
+    return QString("%1 h ago").arg(minutes / 60);
+  }
+  return formatClockTime(time);
+}
+
+QString formatNotification(const AppNotification& notification) {
+  const QString course = notification.courseName.empty()
+                             ? QString("your course")
+                             : QString::fromStdString(notification.courseName);
+  const QString student = notification.studentName.empty()
+                              ? QString("A student")
+                              : QString::fromStdString(notification.studentName);
+  const QString session = QString::fromStdString(notification.sessionName);
+  switch (notification.kind) {
+    case AppNotification::Kind::StudentJoinedCourse:
+      return student + " joined " + course;
+    case AppNotification::Kind::StudentJoinedSession:
+      return student + " joined your live session " + session;
+    case AppNotification::Kind::SessionPublished:
+      return "A new session was published in " + course + ": " + session;
+    case AppNotification::Kind::QuestionAnswered: {
+      QString question = QString::fromStdString(notification.questionText).simplified();
+      if (question.size() > 60) {
+        question = question.left(57).trimmed() + "…";
+      }
+      return "Your question \"" + question + "\" was answered in " + session;
+    }
+  }
+  return "";
 }
 
 QString getNoticeText(AppController::Notice notice) {
@@ -93,7 +271,7 @@ QString getNoticeText(AppController::Notice notice) {
   switch (notice) {
     case N::Registered:       return "Account created. Welcome!";
     case N::LoggedOut:        return "You're logged out.";
-    case N::CourseCreated:    return "Course created. Share its course code with your students.";
+    case N::CourseCreated:    return "Course created. You can share its course code with your students.";
     case N::CourseJoined:     return "You joined the course.";
     case N::CourseUpdated:    return "Course settings saved.";
     case N::CourseDeleted:    return "The course was deleted.";
@@ -174,9 +352,10 @@ QString getErrorText(Error error) {
     case Error::EmptySessionName:  return "Enter a session name.";
     case Error::SessionNameTooLong:
       return QString("Session names can be at most %1 characters.").arg(Validation::kMaxSessionNameLength);
-    case Error::NoSuchSessionCode: return "No live session has that code. It may have ended.";
+    case Error::NoSuchSessionCode: return "No live session in this course has that code. Check it, or it may have ended.";
     case Error::SessionNotEnded:   return "End the session first.";
     case Error::SessionNotPublished: return "Your instructor hasn't published this session yet.";
+    case Error::SessionCodeRequired: return "Your instructor requires the session code. Type the code shown in class.";
     case Error::SessionAlreadyPublished: return "This session is already published.";
     // ---- Inputs ----
     case Error::NotAStudent:       return "Only students can send I'm Lost or questions.";

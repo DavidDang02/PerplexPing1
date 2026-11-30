@@ -168,7 +168,8 @@ public:
     // indexes). Returns its details (no inputs).
     Result<Session> createSession(int courseId, int hostId, const std::string& name,
                                   const std::string& joinCode,
-                                  Clock::time_point startTime);
+                                  Clock::time_point startTime,
+                                  bool requiresCode = false);
 
     // Details only: no inputs. Recording included if attached.
     Result<Session> getSession(int sessionId);
@@ -183,6 +184,10 @@ public:
     // status and the total Lost and Question counts (AppModel blanks the
     // counts of in-review sessions for students, S12).
     Result<std::vector<SessionSummary>> listSessionsForCourse(int courseId);
+
+    // The course's educator (if their account still exists), then its
+    // students by name (ignoring case).
+    Result<std::vector<CourseMember>> listCourseMembers(int courseId);
 
     // Sets end_date and status 'in_review'. False if there is no such
     // session or it is not live.
@@ -250,8 +255,10 @@ private:
     // otherwise PRAGMA user_version.
     int detectVersion();
     bool tableExists(const QString& name);
-    // Adds columns newer than a file's tables (Courses.panopto_folder_id).
+    // Adds columns newer than a file's tables (Courses.panopto_folder_id,
+    // Sessions.requires_code), keeping every row.
     bool addMissingColumns();
+    bool hasColumn(const QString& table, const QString& column);
 
     // Converts between a time and the UTC text stored in the tables.
     static std::string convertTimeToString(Clock::time_point time);

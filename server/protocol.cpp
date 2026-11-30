@@ -54,6 +54,8 @@ QJsonObject toJson(const Course& course) {
     obj[Field::kAnonymous] = course.isAnonymous();
     obj[Field::kQuestionsShared] = course.areQuestionsShared();
     obj[Field::kEducatorId] = course.getEducatorId();
+    obj[Field::kEducatorName] = QString::fromStdString(course.getEducatorName());
+    obj[Field::kCreatedTime] = toMs(course.getCreatedTime());
     obj[Field::kRole] = toText(course.getRole());
     if (course.getLiveSessionId() != 0) {
         obj[Field::kLiveSessionId] = course.getLiveSessionId();
@@ -106,6 +108,7 @@ QJsonObject toJson(const Session& session) {
     obj[Field::kStatus] = toText(session.getStatus());
     obj[Field::kCourseId] = session.getCourseId();
     obj[Field::kJoinCode] = QString::fromStdString(session.getJoinCode());
+    obj[Field::kRequiresCode] = session.requiresCode();
     if (session.isEnded()) {
         obj[Field::kEndTime] = toMs(session.getEndTime());
     }
@@ -260,6 +263,7 @@ QJsonObject toJson(const SessionSummary& s) {
     obj[Field::kLostCount] = s.lostCount;
     obj[Field::kQuestionCount] = s.questionCount;
     obj[Field::kHasRecording] = s.hasRecording;
+    obj[Field::kRequiresCode] = s.requiresCode;
     return obj;
 }
 
@@ -278,6 +282,18 @@ QJsonArray toJson(const std::vector<Participant>& participants) {
     QJsonArray arr;
     for (const auto& p : participants) {
         arr.append(toJson(p));
+    }
+    return arr;
+}
+
+QJsonArray toJson(const std::vector<CourseMember>& members) {
+    QJsonArray arr;
+    for (const auto& m : members) {
+        QJsonObject obj;
+        obj[Field::kUserId] = m.userId;
+        obj[Field::kName] = QString::fromStdString(m.name);
+        obj[Field::kRole] = toText(m.role);
+        arr.append(obj);
     }
     return arr;
 }
@@ -396,6 +412,8 @@ Course courseFromJson(const QJsonObject& json) {
     course.setAnonymous(json[Field::kAnonymous].toBool(false));
     course.setQuestionsShared(json[Field::kQuestionsShared].toBool(false));
     course.setEducatorId(json[Field::kEducatorId].toInt(0));
+    course.setEducatorName(json[Field::kEducatorName].toString().toStdString());
+    course.setCreatedTime(timeField(json, Field::kCreatedTime));
     course.setRole(roleFromText(json[Field::kRole].toString()));
     course.setLiveSessionId(json[Field::kLiveSessionId].toInt(0));
     course.setPanoptoFolderId(json[Field::kPanoptoFolderId].toString().toStdString());
@@ -415,6 +433,7 @@ SessionSummary summaryFromJson(const QJsonObject& json) {
     s.lostCount = json[Field::kLostCount].toInt(0);
     s.questionCount = json[Field::kQuestionCount].toInt(0);
     s.hasRecording = json[Field::kHasRecording].toBool(false);
+    s.requiresCode = json[Field::kRequiresCode].toBool(false);
     return s;
 }
 
@@ -474,6 +493,7 @@ Session sessionFromJson(const QJsonObject& json) {
     session.setCourseId(json[Field::kCourseId].toInt(0));
     session.setName(json[Field::kName].toString().toStdString());
     session.setJoinCode(json[Field::kJoinCode].toString().toStdString());
+    session.setRequiresCode(json[Field::kRequiresCode].toBool(false));
     if (json[Field::kRecording].isObject()) {
         session.setRecording(recordingFromJson(json[Field::kRecording].toObject()));
     }
@@ -504,6 +524,19 @@ std::vector<SessionSummary> summariesFromJson(const QJsonArray& json) {
         summaries.push_back(summaryFromJson(value.toObject()));
     }
     return summaries;
+}
+
+std::vector<CourseMember> membersFromJson(const QJsonArray& json) {
+    std::vector<CourseMember> members;
+    for (const QJsonValue& value : json) {
+        const QJsonObject obj = value.toObject();
+        CourseMember m;
+        m.userId = obj[Field::kUserId].toInt();
+        m.name = obj[Field::kName].toString().toStdString();
+        m.role = roleFromText(obj[Field::kRole].toString());
+        members.push_back(std::move(m));
+    }
+    return members;
 }
 
 std::vector<Participant> participantsFromJson(const QJsonArray& json) {

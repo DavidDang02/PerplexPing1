@@ -294,7 +294,13 @@ Result<CourseDetail> AppModel::getCourse(int courseId) const {
         Visibility::redactSessionSummary(s, viewer);
     }
 
-    return CourseDetail{course, summaries};
+    Result<std::vector<CourseMember>> mRes = db->listCourseMembers(courseId);
+    if (!mRes.isOk()) {
+        return mRes.error;
+    }
+    // Names in full for everyone: "anonymous" only hides who pressed Lost,
+    // asked or answered inside sessions, not who is in the course.
+    return CourseDetail{course, summaries, std::move(mRes.value)};
 }
 
 Result<Course> AppModel::updateCourse(int courseId, const std::string& name, bool anonymous, bool questionsShared) {
@@ -391,7 +397,8 @@ bool AppModel::isCourseEducator(int courseId) const {
 
 // ================= Sessions [F2, F4] =================
 
-Result<OpenedSession> AppModel::startSession(int courseId, const std::string& name) {
+Result<OpenedSession> AppModel::startSession(int courseId, const std::string& name,
+                                             bool requiresCode) {
     if (!currentUser) {
         return Error::NotLoggedIn;
     }
@@ -416,7 +423,8 @@ Result<OpenedSession> AppModel::startSession(int courseId, const std::string& na
     }
 
     const std::string joinCode = makeFreeSessionCode();
-    Result<Session> sRes = db->createSession(courseId, currentUser->getId(), trimmed, joinCode, getNow());
+    Result<Session> sRes = db->createSession(courseId, currentUser->getId(), trimmed, joinCode, getNow(),
+                                             requiresCode);
     if (!sRes.isOk()) {
         return sRes.error;
     }
@@ -427,7 +435,7 @@ Result<OpenedSession> AppModel::startSession(int courseId, const std::string& na
     return OpenedSession{sRes.value, course, viewer, false};
 }
 
-Result<OpenedSession> AppModel::joinSession(const std::string& joinCode) {
+Result<OpenedSession> AppModel::joinSession(const std::string& joinCode, int courseId) {
     if (!currentUser) {
         return Error::NotLoggedIn;
     }
@@ -437,8 +445,8 @@ Result<OpenedSession> AppModel::joinSession(const std::string& joinCode) {
 
     const std::string code = Validation::trim(joinCode);
     Result<Session> sRes = db->findLiveSessionByJoinCode(code);
-    if (!sRes.isOk()) {
-        return Error::NoSuchSessionCode;
+    if (!sRes.isOk() || (courseId != 0 && sRes.value.getCourseId() != courseId)) {
+        return Error::NoSuchSessionCode;  // no such live session, or another course's
     }
 
     CourseRole role = db->getRole(sRes.value.getCourseId(), currentUser->getId());
@@ -475,6 +483,9 @@ Result<OpenedSession> AppModel::openSession(int sessionId) const {
 
     if (!Permissions::canOpenSession(viewer, rawRes.value)) {
         return Error::SessionNotPublished;  // a student, while it is in review (S12)
+    }
+    if (viewer.role != CourseRole::Educator && rawRes.value.isLive() && rawRes.value.requiresCode()) {
+        return Error::SessionCodeRequired;  // students type the code (joinSession)
     }
 
     Result<Session> full = db->loadSession(sessionId);

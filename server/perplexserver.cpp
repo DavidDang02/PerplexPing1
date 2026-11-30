@@ -120,6 +120,8 @@ bool hasRequiredFields(const QString& type, const QJsonObject& request) {
     };
     static const QList<QPair<QString, char>> optional = {
         {Field::kAnonymous, 'b'}, {Field::kQuestionsShared, 'b'}, {Field::kSource, 's'},
+        {Field::kRequiresCode, 'b'},  // startSession
+        {Field::kCourseId, 'i'},      // joinSession: the code must be this course's
     };
     auto isType = [](const QJsonValue& value, char kind) {
         switch (kind) {
@@ -274,6 +276,7 @@ void PerplexServer::registerHandlers() {
                 return;
             }
             pushCourseChanged(client, res.value.getId());  // educator sees the new student
+            pushStudentJoined(state, res.value);
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = Protocol::toJson(res.value);
         });
@@ -303,6 +306,7 @@ void PerplexServer::registerHandlers() {
             // already redacted per user by AppModel: S12).
             QJsonObject data = Protocol::toJson(res.value.course);
             data[Protocol::Field::kSessions] = Protocol::toJson(res.value.sessions);
+            data[Protocol::Field::kMembers] = Protocol::toJson(res.value.members);
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = data;
         });
@@ -312,7 +316,8 @@ void PerplexServer::registerHandlers() {
             const int courseId = request[Protocol::Field::kCourseId].toInt();
             const QString name = request[Protocol::Field::kName].toString();
 
-            Result<OpenedSession> res = state.model->startSession(courseId, name.toStdString());
+            Result<OpenedSession> res = state.model->startSession(
+                courseId, name.toStdString(), request[Protocol::Field::kRequiresCode].toBool(false));
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;
@@ -326,7 +331,8 @@ void PerplexServer::registerHandlers() {
     handlers_.insert(Protocol::Request::kJoinSession,
         [this](QWebSocket* client, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
             const QString code = request[Protocol::Field::kJoinCode].toString();
-            Result<OpenedSession> res = state.model->joinSession(code.toStdString());
+            Result<OpenedSession> res = state.model->joinSession(
+                code.toStdString(), request[Protocol::Field::kCourseId].toInt(0));
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;
@@ -334,6 +340,7 @@ void PerplexServer::registerHandlers() {
             setOpenSession(state, res.value.session.getId(), res.value.session.getCourseId());
             if (res.value.newlyEnrolled) {
                 pushCourseChanged(client, res.value.course.getId());
+                pushStudentJoined(state, res.value.course);
             }
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = Protocol::toJson(res.value.session);
@@ -527,6 +534,7 @@ void PerplexServer::registerHandlers() {
                     }
                     return makeQuestionMessage(Protocol::Reply::kAnswerAdded, change, *question);
                 });
+            pushQuestionAnswered(res.value, state.userId);
         });
 
     // ---- Accounts: change password, change email, delete (U6-U8) ----
@@ -674,6 +682,7 @@ void PerplexServer::registerHandlers() {
                 return;
             }
             pushCourseChanged(client, res.value.getCourseId());  // students can open it now
+            pushSessionPublished(client, res.value);
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = Protocol::toDetailsJson(res.value);
         });
@@ -1012,6 +1021,57 @@ void PerplexServer::pushCourseChanged(QWebSocket* except, int courseId) {
     const QString text = Protocol::encode(message);
     for (QWebSocket* socket : getCourseConnections(except, courseId)) {
         socket->sendTextMessage(text);
+    }
+}
+
+void PerplexServer::pushStudentJoined(const ClientState& state, const Course& course) {
+    const User* student = state.model->getCurrentUser();
+    if (!student) {
+        return;
+    }
+    QJsonObject message = Protocol::makeMessage(Protocol::Reply::kStudentJoined);
+    message[Protocol::Field::kCourseId] = course.getId();
+    message[Protocol::Field::kUserId] = student->getId();
+    // Only the educator gets this, and the educator sees names even in an
+    // anonymous course (C7).
+    message[Protocol::Field::kName] = QString::fromStdString(student->getName());
+    const QString text = Protocol::encode(message);
+    for (QWebSocket* socket : getCourseConnections(nullptr, course.getId())) {
+        if (clients_.value(socket).model->getRole(course.getId()) == CourseRole::Educator) {
+            socket->sendTextMessage(text);
+        }
+    }
+}
+
+void PerplexServer::pushSessionPublished(QWebSocket* except, const Session& session) {
+    QJsonObject message = Protocol::makeMessage(Protocol::Reply::kSessionPublished);
+    message[Protocol::Field::kCourseId] = session.getCourseId();
+    message[Protocol::Field::kSessionId] = session.getId();
+    message[Protocol::Field::kName] = QString::fromStdString(session.getName());
+    const QString text = Protocol::encode(message);
+    for (QWebSocket* socket : getCourseConnections(except, session.getCourseId())) {
+        if (clients_.value(socket).model->getRole(session.getCourseId()) == CourseRole::Student) {
+            socket->sendTextMessage(text);
+        }
+    }
+}
+
+void PerplexServer::pushQuestionAnswered(const QuestionChange& change, int answererId) {
+    const int authorId = change.question.getAuthorId();
+    if (authorId == answererId || change.session.isInReview()) {
+        return;
+    }
+    QJsonObject message = Protocol::makeMessage(Protocol::Reply::kQuestionAnswered);
+    message[Protocol::Field::kCourseId] = change.session.getCourseId();
+    message[Protocol::Field::kSessionId] = change.session.getId();
+    message[Protocol::Field::kQuestionId] = change.question.getId();
+    message[Protocol::Field::kName] = QString::fromStdString(change.session.getName());
+    message[Protocol::Field::kText] = QString::fromStdString(change.question.getText());
+    const QString text = Protocol::encode(message);
+    for (auto it = clients_.cbegin(); it != clients_.cend(); ++it) {
+        if (it.value().model->isLoggedIn() && it.value().userId == authorId) {
+            it.key()->sendTextMessage(text);
+        }
     }
 }
 

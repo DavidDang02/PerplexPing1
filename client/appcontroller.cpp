@@ -1,5 +1,7 @@
 #include "appcontroller.h"
 
+#include <algorithm>
+
 #include <QJsonArray>
 
 #include "panoptoclient.h"
@@ -45,6 +47,12 @@ const std::optional<CourseDetail>& AppController::getOpenCourse() const { return
 const std::optional<Session>& AppController::getOpenSession() const { return session; }
 const std::vector<Participant>& AppController::getParticipants() const { return participants; }
 bool AppController::isBusy() const { return !inFlight.empty(); }
+const std::vector<AppNotification>& AppController::getNotifications() const { return notifications; }
+
+int AppController::getUnreadCount() const {
+    return static_cast<int>(std::count_if(notifications.begin(), notifications.end(),
+                                          [](const AppNotification& n) { return !n.read; }));
+}
 
 std::vector<SessionSummary> AppController::getVisibleSessions() const {
     if (!course) {
@@ -140,11 +148,147 @@ void AppController::clearAll() {
     course.reset();
     session.reset();
     participants.clear();
+    participantsSessionId = 0;
     sessionQuery.clear();
     questionQuery.clear();
     unansweredOnly = false;
     rememberedName.clear();
     rememberedPassword.clear();
+    sessionCodes.clear();
+    if (!notifications.empty()) {
+        notifications.clear();
+        emit notificationsChanged();
+    }
+}
+
+// ================= Notifications =================
+
+namespace {
+QString settingsKey(int userId, int courseId, const char* name) {
+    return QString("notifications/user%1/course%2/%3").arg(userId).arg(courseId).arg(name);
+}
+}  // namespace
+
+void AppController::setSettingsStore(QSettings* store) { settingsStore = store; }
+
+NotificationSettings AppController::getNotificationSettings(int courseId) const {
+    if (!user) {
+        return {};
+    }
+    const auto it = notificationSettings.find({user->getId(), courseId});
+    if (it != notificationSettings.end()) {
+        return it->second;
+    }
+    NotificationSettings settings;
+    if (settingsStore) {
+        settings.sessionPublished =
+            settingsStore->value(settingsKey(user->getId(), courseId, "sessionPublished"), true).toBool();
+        settings.questionAnswered =
+            settingsStore->value(settingsKey(user->getId(), courseId, "questionAnswered"), true).toBool();
+        settings.studentJoinedSession =
+            settingsStore->value(settingsKey(user->getId(), courseId, "studentJoinedSession"), true).toBool();
+    }
+    return settings;
+}
+
+void AppController::setNotificationSettings(int courseId, NotificationSettings settings) {
+    if (!user || settings == getNotificationSettings(courseId)) {
+        return;
+    }
+    notificationSettings[{user->getId(), courseId}] = settings;
+    if (settingsStore) {
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "sessionPublished"),
+                                settings.sessionPublished);
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "questionAnswered"),
+                                settings.questionAnswered);
+        settingsStore->setValue(settingsKey(user->getId(), courseId, "studentJoinedSession"),
+                                settings.studentJoinedSession);
+    }
+    emit stateChanged();
+}
+
+void AppController::markNotificationsRead() {
+    bool changed = false;
+    for (AppNotification& n : notifications) {
+        changed = changed || !n.read;
+        n.read = true;
+    }
+    if (changed) {
+        emit notificationsChanged();
+    }
+}
+
+void AppController::clearNotifications() {
+    if (!notifications.empty()) {
+        notifications.clear();
+        emit notificationsChanged();
+    }
+}
+
+void AppController::openNotification(int index) {
+    if (index < 0 || index >= static_cast<int>(notifications.size())) {
+        return;
+    }
+    const AppNotification n = notifications[static_cast<size_t>(index)];
+    if (!notifications[static_cast<size_t>(index)].read) {
+        notifications[static_cast<size_t>(index)].read = true;
+        emit notificationsChanged();
+    }
+    if (n.sessionId != 0) {
+        if (!isOpen(n.sessionId)) {
+            openSession(n.sessionId);
+        }
+    } else if (n.courseId != 0) {
+        openCourse(n.courseId);
+    }
+}
+
+void AppController::addNotification(AppNotification notification) {
+    notification.time = Session::Clock::now();
+    notification.read = false;
+    notifications.insert(notifications.begin(), std::move(notification));
+    if (notifications.size() > static_cast<size_t>(kMaxNotifications)) {
+        notifications.resize(static_cast<size_t>(kMaxNotifications));
+    }
+    emit notificationsChanged();
+}
+
+std::string AppController::getCourseName(int courseId) const {
+    for (const Course& c : courses) {
+        if (c.getId() == courseId) {
+            return c.getName();
+        }
+    }
+    if (course && course->course.getId() == courseId) {
+        return course->course.getName();
+    }
+    return "";
+}
+
+void AppController::noticeNewParticipants(const std::vector<Participant>& before,
+                                          const std::vector<Participant>& after) {
+    if (!session) {
+        return;
+    }
+    if (!getNotificationSettings(session->getCourseId()).studentJoinedSession) {
+        return;
+    }
+    AppNotification base;
+    base.kind = AppNotification::Kind::StudentJoinedSession;
+    base.courseId = session->getCourseId();
+    base.sessionId = session->getId();
+    base.courseName = getCourseName(base.courseId);
+    base.sessionName = session->getName();
+
+    for (const Participant& p : after) {
+        const bool wasThere = std::any_of(before.begin(), before.end(),
+                                          [&](const Participant& q) { return q.userId == p.userId; });
+        if (!wasThere) {
+            AppNotification n = base;
+            n.studentName = p.name;
+            addNotification(n);
+        }
+    }
 }
 
 void AppController::setCourses(const QJsonObject& data) {
@@ -155,6 +299,7 @@ void AppController::setCourseDetail(const QJsonObject& data) {
     CourseDetail detail;
     detail.course = courseFromJson(data);
     detail.sessions = summariesFromJson(data[Field::kSessions].toArray());
+    detail.members = membersFromJson(data[Field::kMembers].toArray());
     course = std::move(detail);
 }
 
@@ -168,6 +313,7 @@ void AppController::setSessionFromJson(const QJsonObject& data) {
     }
     if (!fresh.isLive()) {
         participants.clear();
+        participantsSessionId = 0;
     }
     session = std::move(fresh);
 }
@@ -210,7 +356,9 @@ void AppController::reloadSession() {
         return;
     }
     const int sessionId = session->getId();
-    request(Request::kOpenSession, {{Field::kSessionId, sessionId}},
+    QJsonObject fields;
+    const QString type = openRequest(sessionId, fields);
+    request(type, fields,
         [this, sessionId](const QJsonObject& data) {
             if (session && session->getId() == sessionId) {
                 setSessionFromJson(data);
@@ -220,9 +368,11 @@ void AppController::reloadSession() {
         [this, sessionId](Error error) {
             // E.g. a student, after the educator ended it (now in review).
             if (session && session->getId() == sessionId &&
-                (error == Error::SessionNotPublished || error == Error::NoSuchSession)) {
+                (error == Error::SessionNotPublished || error == Error::NoSuchSession ||
+                 error == Error::NoSuchSessionCode)) {
                 session.reset();
                 participants.clear();
+                participantsSessionId = 0;
                 setPage(course ? Page::Course : Page::Courses);
             }
         });
@@ -298,6 +448,7 @@ void AppController::closeOpenSession() {
     request(Request::kCloseSession, {}, nullptr);  // stop pushes; nothing to wait for
     session.reset();
     participants.clear();
+    participantsSessionId = 0;
     questionQuery.clear();
     unansweredOnly = false;
 }
@@ -391,14 +542,17 @@ void AppController::setSessionSearch(const QString& query) {
 
 // ================= Sessions =================
 
-void AppController::startSession(const QString& name) {
+void AppController::startSession(const QString& name, bool requiresCode) {
     if (!course) {
         return;
     }
-    request(Request::kStartSession, {{Field::kCourseId, course->course.getId()}, {Field::kName, name}},
+    request(Request::kStartSession,
+        {{Field::kCourseId, course->course.getId()}, {Field::kName, name},
+         {Field::kRequiresCode, requiresCode}},
         [this](const QJsonObject& data) {
             setSessionFromJson(data);
             participants.clear();
+            participantsSessionId = 0;
             emit notice(Notice::SessionStarted);
             showSessionPage();
             refreshCourse();  // now shows the live session
@@ -407,12 +561,18 @@ void AppController::startSession(const QString& name) {
 
 void AppController::joinSession(const QString& sessionCode) {
     const int mark = ++navigation;
-    request(Request::kJoinSession, {{Field::kJoinCode, sessionCode.trimmed()}},
-        [this, mark](const QJsonObject& data) {
+    const QString code = sessionCode.trimmed();
+    QJsonObject fields{{Field::kJoinCode, code}};
+    if (course) {
+        fields[Field::kCourseId] = course->course.getId();  // must be this course's live session
+    }
+    request(Request::kJoinSession, fields,
+        [this, mark, code](const QJsonObject& data) {
             if (hasMovedSince(mark)) {
                 return;
             }
             setSessionFromJson(data);
+            sessionCodes[session->getId()] = code;  // to come back without typing it
             const int courseId = session->getCourseId();
             refreshCourses();  // joining by session code may have enrolled them
             // The page depends on the role in that course: load it first.
@@ -427,9 +587,32 @@ void AppController::joinSession(const QString& sessionCode) {
         });
 }
 
+bool AppController::knowsSessionCode(int sessionId) const {
+    return sessionCodes.count(sessionId) > 0;
+}
+
+QString AppController::openRequest(int sessionId, QJsonObject& fields) const {
+    // A live session that requires its code: send the code typed earlier.
+    bool live = session && session->getId() == sessionId && session->isLive() && session->requiresCode();
+    if (course) {
+        for (const SessionSummary& s : course->sessions) {
+            live = live || (s.id == sessionId && s.isLive() && s.requiresCode);
+        }
+    }
+    const auto known = sessionCodes.find(sessionId);
+    if (live && known != sessionCodes.end() && getRole() != CourseRole::Educator) {
+        fields = {{Field::kJoinCode, known->second}};
+        return Request::kJoinSession;
+    }
+    fields = {{Field::kSessionId, sessionId}};
+    return Request::kOpenSession;
+}
+
 void AppController::openSession(int sessionId) {
     const int mark = ++navigation;
-    request(Request::kOpenSession, {{Field::kSessionId, sessionId}}, [this, mark](const QJsonObject& data) {
+    QJsonObject fields;
+    const QString type = openRequest(sessionId, fields);
+    request(type, fields, [this, mark](const QJsonObject& data) {
         if (hasMovedSince(mark)) {
             return;
         }
@@ -439,6 +622,7 @@ void AppController::openSession(int sessionId) {
             questionQuery.clear();
             unansweredOnly = false;
             participants.clear();
+            participantsSessionId = 0;
         }
         const int courseId = session->getCourseId();
         if (course && course->course.getId() == courseId) {
@@ -457,9 +641,11 @@ void AppController::openSession(int sessionId) {
         // Ended (students can't open it in review) or deleted, e.g. while
         // this app was offline: leave it instead of showing a dead page.
         if (!hasMovedSince(mark) && isOpen(sessionId) &&
-            (error == Error::SessionNotPublished || error == Error::NoSuchSession)) {
+            (error == Error::SessionNotPublished || error == Error::NoSuchSession ||
+             error == Error::NoSuchSessionCode)) {
             session.reset();
             participants.clear();
+            participantsSessionId = 0;
             if (error == Error::SessionNotPublished) {
                 emit notice(Notice::SessionEndedByEducator);
             }
@@ -527,6 +713,7 @@ void AppController::deleteSession(int sessionId) {
         if (session && session->getId() == sessionId) {
             session.reset();
             participants.clear();
+            participantsSessionId = 0;
             setPage(course ? Page::Course : Page::Courses);
         }
         emit notice(Notice::SessionDeleted);
@@ -807,6 +994,7 @@ void AppController::onPush(const QJsonObject& push) {
                 // Students can't open a session in review (S12).
                 session.reset();
                 participants.clear();
+                participantsSessionId = 0;
                 emit notice(Notice::SessionEndedByEducator);
                 setPage(course ? Page::Course : Page::Courses);
             }
@@ -826,6 +1014,7 @@ void AppController::onPush(const QJsonObject& push) {
         if (isOpenSession) {
             session.reset();
             participants.clear();
+            participantsSessionId = 0;
             emit notice(Notice::SessionDeleted);
             setPage(course ? Page::Course : Page::Courses);
         }
@@ -847,12 +1036,49 @@ void AppController::onPush(const QJsonObject& push) {
             course.reset();
             session.reset();
             participants.clear();
+            participantsSessionId = 0;
             emit notice(Notice::CourseDeleted);
             setPage(Page::Courses);
         }
     } else if (type == Reply::kParticipants && isOpenSession) {
-        participants = participantsFromJson(push[Field::kParticipants].toArray());
+        std::vector<Participant> fresh = participantsFromJson(push[Field::kParticipants].toArray());
+        // The first list for a session is who was already there, not news.
+        if (participantsSessionId == sessionId && getRole() == CourseRole::Educator) {
+            noticeNewParticipants(participants, fresh);
+        }
+        participantsSessionId = sessionId;
+        participants = std::move(fresh);
         emit participantsChanged();
+    } else if (type == Reply::kStudentJoined) {
+        AppNotification n;
+        n.kind = AppNotification::Kind::StudentJoinedCourse;
+        n.courseId = courseId;
+        n.courseName = getCourseName(courseId);
+        n.studentName = push[Field::kName].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kSessionPublished) {
+        if (!getNotificationSettings(courseId).sessionPublished) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::SessionPublished;
+        n.courseId = courseId;
+        n.sessionId = sessionId;
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kQuestionAnswered) {
+        if (!getNotificationSettings(courseId).questionAnswered) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::QuestionAnswered;
+        n.courseId = courseId;
+        n.sessionId = sessionId;
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        n.questionText = push[Field::kText].toString().toStdString();
+        addNotification(n);
     } else if (type == Reply::kLoggedOut) {
         // This account was deleted on another device.
         clearAll();

@@ -9,7 +9,7 @@ struct ErrorEntry {
     const char* code;
 };
 
-constexpr std::array<ErrorEntry, 57> kErrorTable = {{
+constexpr std::array<ErrorEntry, 58> kErrorTable = {{
     {Error::None, "None"},
     {Error::BadRequest, "BadRequest"},
     {Error::UnknownRequest, "UnknownRequest"},
@@ -44,6 +44,7 @@ constexpr std::array<ErrorEntry, 57> kErrorTable = {{
     {Error::SessionEnded, "SessionEnded"},
     {Error::SessionNotEnded, "SessionNotEnded"},
     {Error::SessionNotPublished, "SessionNotPublished"},
+    {Error::SessionCodeRequired, "SessionCodeRequired"},
     {Error::SessionAlreadyPublished, "SessionAlreadyPublished"},
     {Error::NotAStudent, "NotAStudent"},
     {Error::EmptyQuestion, "EmptyQuestion"},

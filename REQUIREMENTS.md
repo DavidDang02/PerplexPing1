@@ -16,20 +16,27 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 - Create a course (you become its educator). It gets a 6-character **course code**.
 - Join a course by typing its code (you become a student of it).
 - See **My Courses**: every course you teach or take.
-- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, see the course code, delete the course (after a confirmation).
+- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (the cog in the top bar). See the course code on the course page and click it to copy it.
+- Everyone in a course: open the **people list** (the list icon in the top bar): every member with their role, the educator first, then the students by name.
 
 ### A lecture (session)
-- Educator: start a session in the course. It gets a 6-digit **session code** to put on the board.
-- Student: join it from the course page or by typing the session code.
+- Educator: start a session in the course. It gets a 6-digit **session code** to put on the board. When starting it, the educator can tick **Require the session code to join**, so only students who can see the board (in class) get in.
+- Student: join the live session from the course page. If the educator requires the code, the course page asks for it and the code must be that course's live session code.
 - Student, while live: press **I'm Lost**; ask a question; see, edit and delete their own presses and questions. Nobody else's are shown.
-- Educator, while live: see the counts, the timeline filling in, and who is connected. The live view is read-only.
-- Educator: **End** the session (after a confirmation). Students' input is frozen and they go back to the course page.
+- Educator, while live: see the session code (click it to copy it), the counts, the timeline filling in, who is connected (left half), and a large **ticking timer** of how long the session has run, with when it started (right half). The live view is read-only.
+- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Continue** button, then the course page.
 
 ### Review and publish (after the session)
 - Educator, in review (students can't see the session yet): look at the timeline and its peak minute, answer questions, remove questions, attach the recording, rename or delete the session, then **Publish**.
 - Everyone, once published: see the timeline, the questions (all of them if the course shares questions, otherwise only their own), and the answers; add answers; edit and delete their own answers.
 - Click a moment on the timeline or a question: the recording plays from just before that moment.
+- Every timeline has a small **legend** by its heading: a red square for Lost pings and a blue square for questions (the colours of the bars).
 - Search the course's sessions by name; search the questions and answers of a session; show only unanswered questions.
+
+### Notifications (the bell)
+- Students: "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
+- Educator: a student joined the live session.
+- In each course's settings menu, each person turns their own kinds on or off: students see **Session published** and **Your questions answered**; the educator sees **Student joined**. They are on by default and are kept on that device, per account and course.
 
 ### The recording (educator)
 - **One-time setup per course:** sign in to Panopto with SCU sign-in, paste any lecture link of the course; the app finds the course's Panopto folder and shows its name.
@@ -64,6 +71,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | C6 | Only the course's educator changes it, runs its sessions, or deletes it | NotCourseEducator |
 | C7 | **Anonymous** (default off) hides each student's name from the other students; the educator still sees every name. **Questions shared** (default on) lets students see each other's questions once a session is published. Changes apply at once to every session. | – |
 | C8 | Only the educator sees the course code and the Panopto folder | – |
+| C9 | Every member sees the course's people list (educator first, then students by name) with names, in every course: Anonymous only covers what happens inside sessions (V3) | – |
 
 ### Sessions (S)
 | # | Rule | Error |
@@ -72,7 +80,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | S2 | Session name: 1–60 characters | EmptySessionName, SessionNameTooLong |
 | S3 | At most one live session per course | CourseHasLiveSession |
 | S4 | A live session's 6-digit code is shown only to the educator and stops working when it ends | – |
-| S5 | A session code works only while that session is live | NoSuchSessionCode |
+| S5 | A session code works only while that session is live. Typed on a course page, it must be **that** course's live session. | NoSuchSessionCode |
 | S6 | Only members of the course open its sessions | NoSuchSession |
 | S7 | Only the educator ends a live session; it goes to **in review**. Closing the app never ends a session. | SessionEnded |
 | S8 | The educator renames a session at any time | S2 errors |
@@ -80,6 +88,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | S10 | Every time is the **server's** clock, to the second | – |
 | S11 | Status only moves live → in review → published. Publish is the educator's, from in review, with or without a recording. No un-publish. | SessionNotEnded, SessionAlreadyPublished |
 | S12 | Students can't open a session in review; the list shows it as a placeholder with no counts | SessionNotPublished |
+| S13 | **Requires code** (default off) is chosen when the session starts. While such a session is live, a student opens it only by typing its code; the app remembers a typed code until logout. The educator never needs it. | SessionCodeRequired |
 
 ### Lost presses and questions (I)
 | # | Rule | Error |
@@ -112,6 +121,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | V3 | Questions and student answers show names in a named course. In an anonymous course, other students see "Anonymous" while the educator still sees the name; the educator's answers always show the name |
 | V4 | A hidden name never leaves the server (it is removed per person before sending) |
 | V5 | Only the educator sees who is connected to a live session, with names, in every course |
+| V6 | The course's people list always shows names (C9); Anonymous applies only to questions, Lost presses and answers in sessions |
 
 ### Recording (R)
 | # | Rule | Error |
@@ -148,3 +158,5 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 - Email confirmation and password reset.
 - Changing a username.
 - Automatic recording matching without the educator pressing Find recording.
+- Turning **Requires code** on or off during a live session; checking the code again on each Lost press or question (today it is checked when the session is opened).
+- Notification settings that follow the account to other devices.

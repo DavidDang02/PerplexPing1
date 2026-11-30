@@ -60,6 +60,10 @@ public:
     // viewer is an educator of the course (S4).
     const std::string& getJoinCode() const;
     void setJoinCode(const std::string& code);
+    // Set when the educator starts it: while live, students get in only by
+    // typing the session code (joinSession), so they have to be in class.
+    bool requiresCode() const;
+    void setRequiresCode(bool required);
 
     // ---- Start / end ----
     Clock::time_point getStartTime() const;
@@ -133,6 +137,7 @@ private:
     int hostId = 0;
     std::string name;
     std::string joinCode;
+    bool codeRequired = false;
     Clock::time_point startTime;
     Clock::time_point endTime = Clock::time_point{};
     Clock::time_point publishedTime = Clock::time_point{};
@@ -157,6 +162,7 @@ struct SessionSummary {
     int lostCount = 0;
     int questionCount = 0;
     bool hasRecording = false;
+    bool requiresCode = false;  // students must type the session code to join (while live)
 
     bool isLive() const { return status == SessionStatus::Live; }
     bool isInReview() const { return status == SessionStatus::InReview; }
