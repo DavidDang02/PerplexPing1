@@ -36,7 +36,7 @@ on Windows install it from python.org.
 ```
 xcode-select --install          # the C++ compiler (skip if already installed)
 brew install qt cmake           # Homebrew: https://brew.sh
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
 cmake --build build
@@ -45,7 +45,7 @@ cmake --build build
 **Linux (Ubuntu)**
 ```
 sudo apt install qt6-base-dev qt6-websockets-dev libqt6sql6-sqlite cmake g++ python3
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build && cmake --build build
 ```
@@ -84,7 +84,7 @@ python3 scripts/seed_demo.py build/demo.db
 ./build/perplexping_server --host 0.0.0.0 --port 8081 --db build/demo.db
 ```
 `--host 0.0.0.0` lets other computers connect (the default only accepts
-this one). On a Mac, allow the incoming connection if asked.
+this one). The one-command version: `HOST=0.0.0.0 scripts/demo_reset.sh`. On a Mac, allow the incoming connection if asked.
 
 On each computer that runs the app, use the server computer's address:
 ```
