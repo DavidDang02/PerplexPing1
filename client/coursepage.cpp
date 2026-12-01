@@ -14,6 +14,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -49,9 +50,9 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     codeButton->setCursor(Qt::PointingHandCursor);
     codeButton->setToolTip("Click to copy the course code");
     codeButton->setStyleSheet(
-        "QPushButton { font-weight: 600; padding: 4px 10px; border: 1px dashed palette(mid);"
+        "QPushButton { font-weight: 600; padding: 4px 10px; border: 1px solid palette(placeholder-text);"
         " border-radius: 6px; background: transparent; }"
-        "QPushButton:hover { border-style: solid; border-color: palette(highlight); }"
+        "QPushButton:hover { border-color: palette(highlight); color: palette(highlight); }"
         "QPushButton:pressed { background: palette(midlight); }");
     auto* codeHint = new QLabel("Students join with this. Click it to copy.", codeRow);
     codeHint->setStyleSheet("color: palette(placeholder-text);");
@@ -72,6 +73,7 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     sessionNameEdit = new QLineEdit(startBox);
     sessionNameEdit->setPlaceholderText("Session name, e.g. Lecture 3: Recursion");
     auto* startButton = new QPushButton("Start Session", startBox);
+    startButton->setStyleSheet(UiStyle::kPrimaryButton);
     startButton->setMinimumHeight(2 * startButton->sizeHint().height());
     startRow->addWidget(sessionNameEdit);
     startRow->addWidget(startButton);
@@ -87,6 +89,7 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     layout->addWidget(makeHeading("Join Live Session", UiFont::kSubheading));
     auto* joinRow = new QHBoxLayout;
     joinButton = new QPushButton(this);
+    joinButton->setStyleSheet(UiStyle::kPrimaryButton);
     joinButton->setMinimumHeight(2 * joinButton->sizeHint().height());
     joinButton->setMinimumWidth(260);
     const int iconSize = QFontMetrics(joinButton->font()).height() + 8;
@@ -106,6 +109,10 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     codeFont.setPointSize(UiFont::kSubheading);
     codeFont.setBold(true);
     joinCodeEdit->setFont(codeFont);
+    // With no live lecture: a plain grey line instead of a dead button.
+    noLiveLabel = new QLabel("No lecture is live right now.", this);
+    noLiveLabel->setStyleSheet("color: palette(placeholder-text);");
+    joinRow->addWidget(noLiveLabel);
     joinRow->addWidget(joinCodeEdit);
     joinRow->addWidget(joinButton);
     joinRow->addSpacing(12);
@@ -115,7 +122,7 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     joinError = makeErrorLabel();
     layout->addWidget(joinError);
 
-    // ---- Past Sessions ----
+    // ---- Past Sessions (an educator renames or deletes a card from its "⋯" menu) ----
     layout->addWidget(makeHeading("Past Sessions", UiFont::kSubheading));
     searchEdit = new QLineEdit(this);
     searchEdit->setPlaceholderText("Search sessions by name…");
@@ -127,15 +134,11 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     emptyLabel->setWordWrap(true);
     layout->addWidget(emptyLabel);
 
-    auto* sessionButtons = new QHBoxLayout;
-    renameButton = new QPushButton("Rename…", this);
-    deleteButton = new QPushButton("Delete…", this);
-    sessionButtons->addStretch();
-    sessionButtons->addWidget(renameButton);
-    sessionButtons->addWidget(deleteButton);
-    layout->addLayout(sessionButtons);
     sessionError = makeErrorLabel();
     layout->addWidget(sessionError);
+    // Takes the spare height only while the card list is hidden (no cards),
+    // so "No past sessions yet." sits under the search box, not at the bottom.
+    layout->addStretch();
 
     // ---- Wiring ----
 
@@ -147,16 +150,13 @@ CoursePage::CoursePage(AppController* controller, QWidget* parent)
     connect(sessionNameEdit, &QLineEdit::returnPressed, this, start);
 
     connect(searchEdit, &QLineEdit::textChanged, controller, &AppController::setSessionSearch);
-    // Double-click (or Enter on) a card to open it.
+    // One click (or Enter) on a card opens it, for everyone.
     connect(sessionList, &QListWidget::itemActivated, this, &CoursePage::openSelected);
+    connect(sessionList, &QListWidget::itemClicked, this, &CoursePage::openSelected);
+    // An educator's "⋯" button (or right-click) on a card: Rename… / Delete….
+    connect(sessionList, &CardList::menuRequested, this, &CoursePage::showSessionMenu);
     connect(joinButton, &QPushButton::clicked, this, &CoursePage::joinLiveSession);
     connect(joinCodeEdit, &QLineEdit::returnPressed, this, &CoursePage::joinLiveSession);
-    connect(sessionList, &QListWidget::currentRowChanged, this, [this](int row) {
-        renameButton->setEnabled(row >= 0);
-        deleteButton->setEnabled(row >= 0);
-    });
-    connect(renameButton, &QPushButton::clicked, this, &CoursePage::renameSelected);
-    connect(deleteButton, &QPushButton::clicked, this, &CoursePage::deleteSelected);
 
     connect(controller, &AppController::notice, this, &CoursePage::onNotice);
 
@@ -180,8 +180,7 @@ void CoursePage::refresh() {
     }
 
     startBox->setVisible(educator);
-    renameButton->setVisible(educator);
-    deleteButton->setVisible(educator);
+    sessionList->setMenuEnabled(educator);
 
     // A new course: the controller cleared its search, so clear the box too.
     if (course.getId() != shownCourseId) {
@@ -210,7 +209,7 @@ void CoursePage::refresh() {
             item->setData(CardList::kTitleRole, QString::fromStdString(session.name));
             item->setData(CardList::kDetailRole, ViewText::formatSessionCardDetail(session));
             item->setData(CardList::kBadgeRole, ViewText::formatStatus(session.status));
-            item->setToolTip("Double-click to open");
+            item->setToolTip("Click to open");
             if (session.id == selectedId) {
                 sessionList->setCurrentItem(item);
             }
@@ -219,13 +218,10 @@ void CoursePage::refresh() {
     const bool anyPast = std::any_of(detail->sessions.begin(), detail->sessions.end(),
                                      [](const SessionSummary& s) { return !s.isLive(); });
     emptyLabel->setVisible(sessionList->count() == 0);
+    sessionList->setVisible(sessionList->count() > 0);
     emptyLabel->setText(!anyPast ? (educator ? "No past sessions yet. Start one above when class begins."
                                              : "No past sessions yet.")
                                  : "No session matches your search.");
-
-    const bool hasSelection = sessionList->currentItem() != nullptr;
-    renameButton->setEnabled(hasSelection);
-    deleteButton->setEnabled(hasSelection);
 }
 
 bool CoursePage::showError(const QString& request, Error error) {
@@ -275,11 +271,12 @@ void CoursePage::refreshLiveSession(const CourseDetail& detail) {
     needsCode = liveSessionId != 0 && live->requiresCode &&
                 controller->getRole() != CourseRole::Educator &&
                 !controller->knowsSessionCode(liveSessionId);
-    // Redrawn each time so it follows light / dark mode.
-    joinButton->setIcon(Icons::makeJoinIcon(palette().color(QPalette::ButtonText),
+    // White, like the text on the blue button (UiStyle::kPrimaryButton).
+    joinButton->setIcon(Icons::makeJoinIcon(Qt::white,
                                             joinButton->iconSize().width(), devicePixelRatioF()));
-    joinButton->setEnabled(liveSessionId != 0);
-    joinButton->setText(liveSessionId != 0 ? "Join" : "No live session");
+    joinButton->setText("Join");
+    joinButton->setVisible(liveSessionId != 0);
+    noLiveLabel->setVisible(liveSessionId == 0);
     joinCodeEdit->setVisible(needsCode);
     if (!needsCode) {
         joinCodeEdit->clear();
@@ -296,7 +293,9 @@ void CoursePage::joinLiveSession() {
         return;
     }
     clearError(joinError);
-    if (needsCode) {
+    if (needsCode && joinCodeEdit->text().trimmed().isEmpty()) {
+        setErrorText(joinError, "Type the session code first.");
+    } else if (needsCode) {
         controller->joinSession(joinCodeEdit->text());  // the server checks it's this course's
     } else {
         controller->openSession(liveSessionId);
@@ -307,6 +306,31 @@ void CoursePage::openSelected() {
     if (const int id = selectedSessionId()) {
         clearError(sessionError);
         controller->openSession(id);
+    }
+}
+
+void CoursePage::showSessionMenu(QListWidgetItem* item, const QPoint& globalPos) {
+    if (!item || controller->getRole() != CourseRole::Educator) {
+        return;
+    }
+    sessionList->setCurrentItem(item);
+    QMenu menu(this);
+    // The app's look: white (the base color in dark mode), a 1 px border,
+    // rounded corners.
+    menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+    menu.setAttribute(Qt::WA_TranslucentBackground);
+    menu.setStyleSheet(
+        "QMenu { background-color: palette(base); color: palette(text);"
+        " border: 1px solid palette(mid); border-radius: 8px; padding: 4px; }"
+        "QMenu::item { padding: 6px 20px; border-radius: 4px; background: transparent; }"
+        "QMenu::item:selected { background-color: rgba(37, 99, 235, 0.14); color: palette(text); }");
+    QAction* rename = menu.addAction("Rename…");
+    QAction* remove = menu.addAction("Delete…");
+    QAction* chosen = menu.exec(globalPos);
+    if (chosen == rename) {
+        renameSelected();
+    } else if (chosen == remove) {
+        deleteSelected();
     }
 }
 
@@ -337,7 +361,8 @@ void CoursePage::deleteSelected() {
     }
     if (confirm("Delete session",
                 "Delete this session with all of its Lost presses, questions and answers? "
-                "This can't be undone.")) {
+                "This can't be undone.",
+                "Delete Session")) {
         clearError(sessionError);
         controller->deleteSession(selectedSessionId());
     }

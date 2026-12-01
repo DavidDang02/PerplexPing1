@@ -9,6 +9,7 @@
 #include "basepage.h"
 
 class QCheckBox;
+class QGroupBox;
 class QLineEdit;
 class CardList;
 class QPushButton;
@@ -37,6 +38,8 @@ private:
     QPushButton* joinCourseButton = nullptr;   // with the join icon
     QLabel* joinCourseError;
 
+    QPushButton* createToggle;  // "Create a course": shows and hides createBox
+    QGroupBox* createBox;
     QLineEdit* newCourseEdit;
     QCheckBox* anonymousBox;
     QCheckBox* sharedBox;

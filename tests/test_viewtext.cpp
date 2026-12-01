@@ -147,3 +147,15 @@ TEST_CASE("ViewText: the live session next to Join") {
         std::chrono::milliseconds(start.toMSecsSinceEpoch()));
     CHECK(ViewText::formatLiveSessionLabel(session) == "Lecture 3  ·  started 2:15 PM");
 }
+
+TEST_CASE("ViewText: a live question puts who and when first, so a long question can't hide the name") {
+    using Clock = Session::Clock;
+    const Clock::time_point start{std::chrono::seconds(1000)};
+    Session session(1, 1, start);
+    SessionQuestion question(start + std::chrono::seconds(754),
+                             std::string(300, 'x'));  // far longer than a row
+    question.setAuthor(7, "ana");
+    const QString row = ViewText::formatLiveQuestion(session, question);
+    CHECK(row.startsWith("ana  ·  12:34\n"));
+    CHECK(row.endsWith(QString(300, 'x')));
+}
