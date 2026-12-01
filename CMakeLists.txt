@@ -57,6 +57,7 @@ set(APP_SOURCES_NO_MAIN
     client/loginpage.cpp
     client/mainwindow.cpp
     client/basepage.cpp
+    client/confirmdialog.cpp
     client/cardlist.cpp
     client/icons.cpp
     client/navbar.cpp
@@ -69,6 +70,7 @@ set(APP_SOURCES_NO_MAIN
     client/studentlivepage.cpp
     client/educatorlivepage.cpp
     client/sessionviewerpage.cpp
+    client/resources.qrc  # the check box's checkmark (:/icons/check.svg)
 )
 
 # ---- GUI client ----
@@ -97,11 +99,14 @@ endif()
 if(BUILD_TESTS)
     add_executable(db_tests
         tests/test_database.cpp
+        tests/test_demo_seed.cpp
         tests/test_main.cpp
         ${SERVER_MODEL_SOURCES}
     )
     target_link_libraries(db_tests PRIVATE Qt6::Sql Qt6::Network)
     target_include_directories(db_tests PRIVATE server)
+    # tests/test_demo_seed.cpp runs scripts/seed_demo.py from the source tree.
+    target_compile_definitions(db_tests PRIVATE PERPLEXPING_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
     # The app's controller and view text, driven against a real server
     # (tests/test_e2e.cpp runs whole user flows: teacher + students).
@@ -110,6 +115,7 @@ if(BUILD_TESTS)
         tests/test_viewtext.cpp
         tests/test_e2e.cpp
         tests/test_panopto.cpp
+        tests/test_widgets.cpp
         ${APP_SOURCES_NO_MAIN}
         server/database.cpp
         server/appmodel.cpp
@@ -119,6 +125,7 @@ if(BUILD_TESTS)
     )
     target_link_libraries(app_tests PRIVATE Qt6::Widgets Qt6::Sql Qt6::WebSockets Qt6::Network)
     target_include_directories(app_tests PRIVATE client server tests)
+    target_compile_definitions(app_tests PRIVATE PERPLEXPING_WIDGET_TESTS)  # QApplication in test_main
 
     add_executable(server_tests
         tests/test_main.cpp
