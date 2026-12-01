@@ -61,6 +61,15 @@ public:
     // in the link is replaced, not repeated.
     std::string getLinkAt(long long sessionSeconds) const;
 
+    // The player-only version of a Panopto viewer link, for showing the
+    // video inside the app: ".../Pages/Viewer.aspx?id=X&start=N" becomes
+    // ".../Pages/Embed.aspx?id=X&start=N&autoplay=true&offerviewer=false
+    // &showtitle=false&showbrand=false&interactivity=none". The id, start
+    // and any other parameters are kept; the embed options replace any
+    // earlier values. A link that isn't a Viewer.aspx page comes back
+    // unchanged. Stored links stay viewer links; this is only for display.
+    static std::string toEmbedLink(const std::string& viewerLink);
+
     // ---- Auto-match (R6) ----
     // Index of the candidate whose [start, start + duration] overlaps
     // [sessionStart, sessionEnd] the most (tie: the closest start), or -1

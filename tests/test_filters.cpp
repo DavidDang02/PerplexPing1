@@ -127,3 +127,27 @@ TEST_CASE("Timeline: a session of exactly one hour has 60 bars, the last item in
     REQUIRE(buckets.size() == 60);
     CHECK(buckets[59].lostCount == 1);
 }
+
+TEST_CASE("Timeline: the first signal is the earliest Lost press or question") {
+    Session session(9, 1, at(100), at(100 + 3600));
+    CHECK(Timeline::getFirstSignalSeconds(session) == -1);  // nothing yet
+
+    LostPing late(at(100 + 600));
+    late.setId(1);
+    session.setLostPings({late});
+    CHECK(Timeline::getFirstSignalSeconds(session) == 600);
+
+    // A question before the first Lost press wins.
+    session.setQuestions({question(2, 100 + 245, "what is a join?")});
+    CHECK(Timeline::getFirstSignalSeconds(session) == 245);
+
+    // A Lost press earlier still wins; one before the start counts as 0:00.
+    LostPing early(at(100 + 30));
+    early.setId(3);
+    session.setLostPings({late, early});
+    CHECK(Timeline::getFirstSignalSeconds(session) == 30);
+    LostPing beforeStart(at(50));
+    beforeStart.setId(4);
+    session.setLostPings({late, early, beforeStart});
+    CHECK(Timeline::getFirstSignalSeconds(session) == 0);
+}

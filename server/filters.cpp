@@ -106,6 +106,23 @@ std::vector<Bucket> getBuckets(const Session& session, long long bucketSeconds) 
     return buckets;
 }
 
+long long getFirstSignalSeconds(const Session& session) {
+    long long first = -1;
+    auto consider = [&](Session::Clock::time_point time) {
+        const long long offset = std::max(0LL, session.getOffsetSeconds(time));
+        if (first < 0 || offset < first) {
+            first = offset;
+        }
+    };
+    for (const LostPing& ping : session.getLostPings()) {
+        consider(ping.getTime());
+    }
+    for (const SessionQuestion& question : session.getQuestions()) {
+        consider(question.getTime());
+    }
+    return first;
+}
+
 int getPeakIndex(const std::vector<Bucket>& buckets) {
     int peak = -1;
     for (size_t i = 0; i < buckets.size(); ++i) {
