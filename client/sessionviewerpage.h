@@ -18,12 +18,14 @@
 #include <QUrl>
 
 class QCheckBox;
+class QEvent;
 class QGroupBox;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
+class QVBoxLayout;
 class TimelineWidget;
 class VideoPlayer;
 
@@ -48,6 +50,10 @@ private:
     void deleteAnswer();
     void deleteQuestion();
     void onNotice(AppController::Notice notice);
+    // Re-wraps the question rows for the list's width and makes the list
+    // exactly as tall as its rows, so no empty gap sits under it.
+    void fitQuestionList();
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
     int shownSessionId = 0;
 
@@ -56,14 +62,19 @@ private:
     QPushButton* publishButton;
     QLabel* publishError;
 
+    QVBoxLayout* leftLayout;  // timeline, video and the Recording box
     TimelineWidget* timeline;
     QLabel* peakLabel;
     VideoPlayer* player;
+    QLabel* playerHint;  // under the video: "Paused at the first Lost press or question..."
 
     // Recording card (educator).
     QGroupBox* recordingBox;
     QLabel* recordingLabel;
     QPushButton* removeRecordingButton;
+    QPushButton* changeRecordingButton;  // shows changeArea when a recording is attached
+    QWidget* changeArea;                 // setup, Find recording and paste a link
+    bool changingRecording = false;
     QGroupBox* setupBox;  // shown while the course has no Panopto folder
     QLineEdit* lectureLinkEdit;
     QLabel* folderLabel;
