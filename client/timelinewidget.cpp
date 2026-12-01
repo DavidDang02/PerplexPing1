@@ -8,12 +8,12 @@
 #include <QPainter>
 #include <QToolTip>
 
+#include "uifonts.h"
 #include "viewtext.h"
 
 namespace {
 const QColor kLostColor(0xd9, 0x48, 0x41);
 const QColor kQuestionColor(0x3b, 0x7d, 0xd8);
-const QColor kPeakOutline(0x20, 0x20, 0x20);
 
 // One legend entry: a coloured square and its name.
 void addLegendEntry(QHBoxLayout* layout, const QColor& color, const QString& text,
@@ -56,22 +56,78 @@ void TimelineWidget::setBuckets(const std::vector<Timeline::Bucket>& newBuckets,
 void TimelineWidget::setClickable(bool value) {
     clickable = value;
     setCursor(clickable ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    update();
+}
+
+void TimelineWidget::setMinimumSpanSeconds(long long seconds) {
+    minimumSpan = std::max(0LL, seconds);
+    update();
+}
+
+std::vector<long long> TimelineWidget::axisTicks(long long span) {
+    const long long step = span < 20 * 60 ? 5 * 60 : 10 * 60;
+    std::vector<long long> ticks;
+    for (long long t = 0; t <= span; t += step) {
+        ticks.push_back(t);
+    }
+    return ticks;
+}
+
+QFont TimelineWidget::axisFont() const {
+    QFont font = this->font();
+    font.setPointSize(UiFont::kList);
+    return font;
 }
 
 QSize TimelineWidget::sizeHint() const {
-    return {400, 120 + axisHeight()};
+    return {400, 130 + titleHeight() + axisHeight()};
 }
 
 QSize TimelineWidget::minimumSizeHint() const {
-    return {150, 80 + axisHeight()};
+    return {150, 80 + titleHeight() + axisHeight()};
 }
 
+namespace {
+constexpr double kMaxBarWidth = 40.0;
+constexpr int kTickLength = 4;
+}  // namespace
+
 int TimelineWidget::axisHeight() const {
-    return fontMetrics().height() + 2;  // the 0:00 ... 50:00 labels under the bars
+    return QFontMetrics(axisFont()).height() + kTickLength + 2;  // ticks and 0:00, 10:00, ...
+}
+
+int TimelineWidget::titleHeight() const {
+    return QFontMetrics(axisFont()).height() + 2;
+}
+
+int TimelineWidget::highestCount() const {
+    int highest = 1;
+    for (const Timeline::Bucket& bucket : buckets) {
+        highest = std::max(highest, bucket.lostCount + bucket.questionCount);
+    }
+    return highest;
+}
+
+long long TimelineWidget::bucketSeconds() const {
+    return buckets.size() > 1 ? buckets[1].startSeconds - buckets[0].startSeconds
+                              : Timeline::kBucketSeconds;
+}
+
+long long TimelineWidget::spanSeconds() const {
+    const long long bars = static_cast<long long>(buckets.size()) * bucketSeconds();
+    return std::max({bars, minimumSpan, 1LL});
 }
 
 QRectF TimelineWidget::plotArea() const {
-    return QRectF(4, 4, width() - 8, height() - 8 - axisHeight());
+    // Room on the left for the y-axis numbers ("0" and the highest count).
+    const QFontMetrics metrics(axisFont());
+    const int gutter = metrics.horizontalAdvance(QString::number(highestCount())) + 10;
+    const double left = 4 + gutter;
+    // Below the title, with room for half of the top number's height.
+    const double top = 4 + titleHeight() + metrics.height() / 2.0 + 2;
+    // Room on the right for half of the last x label.
+    const double right = width() - 4 - metrics.horizontalAdvance("00:00") / 2.0;
+    return QRectF(left, top, std::max(10.0, right - left), height() - top - 4 - axisHeight());
 }
 
 int TimelineWidget::barAt(int x) const {
@@ -79,73 +135,124 @@ int TimelineWidget::barAt(int x) const {
     if (buckets.empty() || x < area.left() || x >= area.right()) {
         return -1;
     }
-    const int index = static_cast<int>((x - area.left()) / (area.width() / buckets.size()));
-    return std::clamp(index, 0, static_cast<int>(buckets.size()) - 1);
+    const double slot = area.width() * bucketSeconds() / spanSeconds();
+    const int index = static_cast<int>((x - area.left()) / slot);
+    if (index < 0 || index >= static_cast<int>(buckets.size())) {
+        return -1;  // the empty part of a live timeline's axis
+    }
+    return index;
 }
 
 void TimelineWidget::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF area = plotArea();
+    const QColor axisColor = palette().color(QPalette::Mid);
+    const QColor labelColor = palette().color(QPalette::PlaceholderText);
+    const QFont small = axisFont();
+    const QFontMetrics metrics(small);
+    painter.setFont(small);
 
-    painter.setPen(palette().color(QPalette::Mid));
+    // ---- y-axis: title, 0 and the highest count ----
+    const int highest = highestCount();
+    painter.setPen(labelColor);
+    painter.drawText(QRectF(4, 2, width() - 8, titleHeight()), Qt::AlignLeft | Qt::AlignVCenter,
+                     "Signals per minute");
+    const double gutterRight = area.left() - 6;
+    painter.drawText(QRectF(0, area.bottom() - metrics.height() / 2.0, gutterRight, metrics.height()),
+                     Qt::AlignRight | Qt::AlignVCenter, "0");
+    if (!buckets.empty()) {
+        painter.drawText(QRectF(0, area.top() - metrics.height() / 2.0, gutterRight, metrics.height()),
+                         Qt::AlignRight | Qt::AlignVCenter, QString::number(highest));
+    }
+    painter.setPen(axisColor);
+    painter.drawLine(QPointF(area.left(), area.top()), area.bottomLeft());
+    painter.drawLine(QPointF(area.left() - 3, area.top()), QPointF(area.left(), area.top()));
     painter.drawLine(area.bottomLeft(), area.bottomRight());
 
+    // ---- x-axis: a tick and a label every 10 minutes (5 if short) ----
+    const long long span = spanSeconds();
+    for (long long tick : axisTicks(span)) {
+        const double x = area.left() + area.width() * tick / span;
+        painter.setPen(axisColor);
+        painter.drawLine(QPointF(x, area.bottom()), QPointF(x, area.bottom() + kTickLength));
+        const QString label = ViewText::formatOffset(tick);
+        const double w = metrics.horizontalAdvance(label);
+        painter.setPen(labelColor);
+        painter.drawText(QRectF(x - w / 2, area.bottom() + kTickLength + 1, w + 2, metrics.height()),
+                         Qt::AlignLeft | Qt::AlignVCenter, label);
+    }
+
     if (buckets.empty()) {
+        painter.setFont(font());
+        painter.setPen(labelColor);
         painter.drawText(area, Qt::AlignCenter, "No activity yet");
         return;
     }
 
-    int highest = 1;
-    for (const Timeline::Bucket& bucket : buckets) {
-        highest = std::max(highest, bucket.lostCount + bucket.questionCount);
-    }
-
-    const double slot = area.width() / buckets.size();
+    // ---- The bars ----
+    const double slot = area.width() * bucketSeconds() / span;
     const double gap = std::min(2.0, slot * 0.15);
     for (std::size_t i = 0; i < buckets.size(); ++i) {
         const Timeline::Bucket& bucket = buckets[i];
         const double x = area.left() + i * slot + gap / 2;
-        const double w = std::max(1.0, slot - gap);
+        // At most kMaxBarWidth wide, so a few bars never fill the width.
+        const double w = std::clamp(slot - gap, 1.0, kMaxBarWidth);
         const double lostH = area.height() * bucket.lostCount / highest;
         const double questionH = area.height() * bucket.questionCount / highest;
+        const bool hovered = clickable && static_cast<int>(i) == hoveredIndex;
 
+        if (hovered) {
+            // A soft column behind the bar under the mouse: "click to play".
+            painter.setPen(Qt::NoPen);
+            QColor shade = palette().color(QPalette::Highlight);
+            shade.setAlpha(40);
+            painter.setBrush(shade);
+            painter.drawRect(QRectF(x, area.top(), w, area.height()));
+        }
         painter.setPen(Qt::NoPen);
-        painter.setBrush(kLostColor);
+        painter.setBrush(hovered ? kLostColor.darker(115) : kLostColor);
         painter.drawRect(QRectF(x, area.bottom() - lostH, w, lostH));
-        painter.setBrush(kQuestionColor);
+        painter.setBrush(hovered ? kQuestionColor.darker(115) : kQuestionColor);
         painter.drawRect(QRectF(x, area.bottom() - lostH - questionH, w, questionH));
 
         if (static_cast<int>(i) == peakIndex) {
             painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(kPeakOutline, 2));
+            painter.setPen(QPen(palette().color(QPalette::Text), 2));
             painter.drawRect(QRectF(x, area.top(), w, area.height()));
         }
     }
-
-    // Axis: start and end times under the bars.
-    painter.setPen(palette().color(QPalette::Text));
-    const QRectF axis(area.left(), area.bottom() + 2, area.width(), axisHeight());
-    const long long width = buckets.size() > 1
-                                ? buckets[1].startSeconds - buckets[0].startSeconds
-                                : Timeline::kBucketSeconds;
-    painter.drawText(axis, Qt::AlignLeft | Qt::AlignVCenter,
-                     ViewText::formatOffset(buckets.front().startSeconds));
-    painter.drawText(axis, Qt::AlignRight | Qt::AlignVCenter,
-                     ViewText::formatOffset(buckets.back().startSeconds + width));
 }
 
 void TimelineWidget::mouseMoveEvent(QMouseEvent* event) {
     const int index = barAt(static_cast<int>(event->position().x()));
+    if (index != hoveredIndex) {
+        hoveredIndex = index;
+        update();
+    }
+    setCursor(clickable && index >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
     if (index < 0) {
         QToolTip::hideText();
         return;
     }
-    const long long width = buckets.size() > 1
-                                ? buckets[1].startSeconds - buckets[0].startSeconds
-                                : Timeline::kBucketSeconds;
-    QToolTip::showText(event->globalPosition().toPoint(),
-                       ViewText::formatBucket(buckets[index], width, index == peakIndex), this);
+    // Keep the label inside the timeline: near the right edge it opens to
+    // the left of the pointer instead of spilling into the next column.
+    const QString text = ViewText::formatBucket(buckets[index], bucketSeconds(), index == peakIndex);
+    const int labelWidth = QFontMetrics(QToolTip::font()).horizontalAdvance(text) + 24;
+    QPoint at = event->globalPosition().toPoint() + QPoint(12, 16);
+    const int right = mapToGlobal(QPoint(width(), 0)).x();
+    if (at.x() + labelWidth > right) {
+        at.setX(std::max(mapToGlobal(QPoint(0, 0)).x(), right - labelWidth));
+    }
+    QToolTip::showText(at, text, this);
+}
+
+void TimelineWidget::leaveEvent(QEvent* event) {
+    QWidget::leaveEvent(event);
+    if (hoveredIndex != -1) {
+        hoveredIndex = -1;
+        update();
+    }
 }
 
 void TimelineWidget::mousePressEvent(QMouseEvent* event) {

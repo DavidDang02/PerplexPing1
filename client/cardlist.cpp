@@ -1,6 +1,7 @@
 #include "cardlist.h"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
@@ -37,12 +38,8 @@ class CardDelegate : public QStyledItemDelegate {
 public:
     explicit CardDelegate(CardList* list) : QStyledItemDelegate(list), list(list) {}
 
-    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex&) const override {
-        const QFontMetrics title(titleFont(option.font));
-        const QFontMetrics body(bodyFont(option.font));
-        const int height = 2 * kPadding + title.height() + kGap +
-                           list->detailLines() * body.lineSpacing();
-        return {list->cardWidth(), height};
+    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override {
+        return {list->cardWidth(), list->cardHeight()};
     }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
@@ -116,14 +113,29 @@ public:
                           titleMetrics.elidedText(index.data(CardList::kTitleRole).toString(),
                                                   Qt::ElideRight, titleRect.width()));
 
+        // The "⋯" menu button, bottom right; the detail lines stop short of it.
+        int detailWidth = inner.width();
+        if (list->isMenuEnabled()) {
+            const QRect button = list->menuButtonRect(option.rect);
+            detailWidth = button.left() - 8 - inner.left();
+            if (index.row() == list->hoveredMenuRow()) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(blend(fill, palette.color(QPalette::Text), 0.12));
+                painter->drawRoundedRect(button, 6, 6);
+            }
+            painter->setPen(palette.color(QPalette::Text));
+            painter->setFont(title);
+            painter->drawText(button, Qt::AlignCenter, QStringLiteral("\u22EF"));
+        }
+
         painter->setFont(body);
         painter->setPen(palette.color(QPalette::PlaceholderText));
         int y = titleRect.bottom() + 1 + kGap;
         const QStringList lines = index.data(CardList::kDetailRole).toString().split('\n');
         for (int i = 0; i < lines.size() && i < list->detailLines(); ++i) {
-            const QRect lineRect(inner.left(), y, inner.width(), bodyMetrics.height());
+            const QRect lineRect(inner.left(), y, detailWidth, bodyMetrics.height());
             painter->drawText(lineRect, Qt::AlignLeft | Qt::AlignVCenter,
-                              bodyMetrics.elidedText(lines[i], Qt::ElideRight, inner.width()));
+                              bodyMetrics.elidedText(lines[i], Qt::ElideRight, detailWidth));
             y += bodyMetrics.lineSpacing();
         }
 
@@ -159,9 +171,100 @@ CardList::CardList(int detailLines, QWidget* parent)
     setFrameShape(QFrame::NoFrame);
     viewport()->setBackgroundRole(QPalette::Window);
     viewport()->setAttribute(Qt::WA_Hover);
+    viewport()->setCursor(Qt::PointingHandCursor);  // a card opens on a click
+    setMouseTracking(true);
+    // Keep the fitted height right as cards come and go.
+    connect(model(), &QAbstractItemModel::rowsRemoved, this, [this] { updateFitHeight(); });
+    connect(model(), &QAbstractItemModel::modelReset, this, [this] { updateFitHeight(); });
+}
+
+CardList::~CardList() {
+    // The model is deleted after this list's viewport, and it says it was
+    // reset as it goes: don't size the list for that.
+    disconnect(model(), nullptr, this, nullptr);
+}
+
+int CardList::cardHeight() const {
+    const QFontMetrics title(titleFont(font()));
+    const QFontMetrics body(bodyFont(font()));
+    return 2 * kPadding + title.height() + kGap + detailLines_ * body.lineSpacing();
+}
+
+void CardList::setMenuEnabled(bool enabled) {
+    if (enabled != menuEnabled_) {
+        menuEnabled_ = enabled;
+        hoveredMenuRow_ = -1;
+        viewport()->update();
+    }
+}
+
+QRect CardList::menuButtonRect(const QRect& cardRect) const {
+    const QFontMetrics title(titleFont(font()));
+    const int h = title.height() + 4;
+    const int w = h + 12;
+    return {cardRect.right() - kPadding / 2 - w + 1, cardRect.bottom() - kPadding / 2 - h + 1, w, h};
+}
+
+int CardList::menuRowAt(const QPoint& pos) const {
+    if (!menuEnabled_) {
+        return -1;
+    }
+    const QModelIndex index = indexAt(pos);
+    if (!index.isValid() || !menuButtonRect(visualRect(index)).contains(pos)) {
+        return -1;
+    }
+    return index.row();
+}
+
+void CardList::contextMenuEvent(QContextMenuEvent* event) {
+    QListWidgetItem* it = menuEnabled_ ? itemAt(event->pos()) : nullptr;
+    if (!it) {
+        QListWidget::contextMenuEvent(event);
+        return;
+    }
+    setCurrentItem(it);
+    emit menuRequested(it, event->globalPos());
+}
+
+void CardList::rowsInserted(const QModelIndex& parent, int start, int end) {
+    QListWidget::rowsInserted(parent, start, end);
+    updateFitHeight();
+}
+
+void CardList::setFitToContents(int maxRows) {
+    fitMaxRows_ = maxRows;
+    if (maxRows <= 0) {
+        setMinimumHeight(0);
+        setMaximumHeight(QWIDGETSIZE_MAX);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    } else {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        updateFitHeight();
+    }
+}
+
+void CardList::updateFitHeight() {
+    if (fitMaxRows_ <= 0) {
+        return;
+    }
+    const int perRow = cardWidth_ + 2 * kSpacing;
+    const int columns = std::max(1, (viewport()->width() - 2) / std::max(1, perRow));
+    const int rows = std::min(fitMaxRows_, (count() + columns - 1) / columns);
+    const int height = rows * (cardHeight() + 2 * kSpacing) + 2 * frameWidth();
+    setFixedHeight(std::max(height, 0));
 }
 
 void CardList::mousePressEvent(QMouseEvent* event) {
+    // A press on "⋯" opens the card's menu, and doesn't open the card.
+    const int menuRow = menuRowAt(event->position().toPoint());
+    if (menuRow >= 0 && event->button() == Qt::LeftButton) {
+        QListWidgetItem* it = item(menuRow);
+        setCurrentItem(it);
+        const QRect button = menuButtonRect(visualItemRect(it));
+        emit menuRequested(it, viewport()->mapToGlobal(button.bottomLeft()));
+        event->accept();
+        return;
+    }
     setPressedRow(indexAt(event->position().toPoint()).row());
     QListWidget::mousePressEvent(event);
 }
@@ -173,6 +276,11 @@ void CardList::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void CardList::mouseMoveEvent(QMouseEvent* event) {
+    const int menuRow = menuRowAt(event->position().toPoint());
+    if (menuRow != hoveredMenuRow_) {
+        hoveredMenuRow_ = menuRow;
+        viewport()->update();
+    }
     // Like a button: dragging off the card un-presses it, back on re-presses.
     if (event->buttons() & Qt::LeftButton && pressAnchor_ >= 0) {
         const int under = indexAt(event->position().toPoint()).row();
@@ -188,6 +296,10 @@ void CardList::mouseReleaseEvent(QMouseEvent* event) {
 
 void CardList::leaveEvent(QEvent* event) {
     QListWidget::leaveEvent(event);
+    if (hoveredMenuRow_ >= 0) {
+        hoveredMenuRow_ = -1;
+        viewport()->update();
+    }
     if (!(QGuiApplication::mouseButtons() & Qt::LeftButton)) {
         setPressedRow(-1);
     }
@@ -232,4 +344,5 @@ void CardList::updateCardWidth() {
         cardWidth_ = width;
         scheduleDelayedItemsLayout();
     }
+    updateFitHeight();
 }

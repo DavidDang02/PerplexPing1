@@ -33,8 +33,8 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     codeButton->setToolTip("Click to copy the session code");
     codeButton->setStyleSheet(
         QString("QPushButton { font-size:%1pt; font-weight:700; padding:12px;"
-                " border:2px dashed palette(mid); border-radius:8px; background: transparent; }"
-                "QPushButton:hover { border-style: solid; border-color: palette(highlight); }"
+                " border:2px solid palette(placeholder-text); border-radius:8px; background: transparent; }"
+                "QPushButton:hover { border-color: palette(highlight); color: palette(highlight); }"
                 "QPushButton:pressed { background: palette(midlight); }")
             .arg(UiFont::kBrand));
     layout->addWidget(codeButton);
@@ -59,6 +59,7 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     layout->addLayout(timelineHeader);
     timeline = new TimelineWidget(this);
     timeline->setClickable(false);  // nothing to play while it's live
+    timeline->setMinimumSpanSeconds(10 * 60);  // an early press isn't one huge bar
     layout->addWidget(timeline);
 
     // ---- Bottom: students on the left half, timer and End on the right ----
@@ -68,8 +69,27 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     participantsLabel = makeHeading("", UiFont::kSubheading);
     left->addWidget(participantsLabel);
     participantList = new QListWidget(this);
+    // Rounded card with roomy rows, like the course and session cards.
+    participantList->setStyleSheet(
+        "QListWidget { background-color: palette(base); border: 1px solid palette(mid);"
+        " border-radius: 8px; padding: 6px; }"
+        "QListWidget::item { padding: 8px 10px; border-bottom: 1px solid palette(mid); }"
+        "QListWidget::item:last { border-bottom: none; }");
     left->addWidget(participantList, 1);
     bottom->addLayout(left, 1);
+
+    // ---- Middle: the questions asked so far, newest first ----
+    auto* middle = new QVBoxLayout;
+    questionsLabel = makeHeading("", UiFont::kSubheading);
+    middle->addWidget(questionsLabel);
+    questionList = new QListWidget(this);
+    questionList->setWordWrap(true);  // long questions wrap instead of running off the edge
+    questionList->setTextElideMode(Qt::ElideNone);
+    questionList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    questionList->setSelectionMode(QAbstractItemView::NoSelection);
+    questionList->setStyleSheet(participantList->styleSheet());  // the same rounded card
+    middle->addWidget(questionList, 1);
+    bottom->addLayout(middle, 1);
 
     auto* right = new QVBoxLayout;
     right->addStretch(1);
@@ -113,7 +133,8 @@ EducatorLivePage::EducatorLivePage(AppController* controller, QWidget* parent)
     connect(endButton, &QPushButton::clicked, this, [this] {
         if (confirm("End session",
                     "End the session for everyone? Students can't press I'm Lost or ask "
-                    "anything after this. You'll review it next, then publish it.")) {
+                    "anything after this. You'll review it next, then publish it.",
+                    "End Session")) {
             clearError(endError);
             this->controller->endSession();
         }
@@ -142,7 +163,22 @@ void EducatorLivePage::refresh() {
 
     const std::vector<Timeline::Bucket> buckets = controller->getTimeline();
     timeline->setBuckets(buckets, Timeline::getPeakIndex(buckets));
+    refreshQuestions(*session);
     refreshParticipants();
+}
+
+void EducatorLivePage::refreshQuestions(const Session& session) {
+    const std::vector<SessionQuestion>& questions = session.getQuestions();  // oldest first
+    questionsLabel->setText(QString("Questions so far: %1").arg(questions.size()));
+    questionList->clear();
+    for (auto it = questions.rbegin(); it != questions.rend(); ++it) {
+        questionList->addItem(ViewText::formatLiveQuestion(session, *it));  // "who · 12:34" then the text
+    }
+    if (questions.empty()) {
+        auto* hint = new QListWidgetItem("Questions appear here as students ask them.", questionList);
+        hint->setFlags(Qt::NoItemFlags);
+        hint->setForeground(palette().color(QPalette::PlaceholderText));
+    }
 }
 
 void EducatorLivePage::refreshParticipants() {
@@ -152,6 +188,12 @@ void EducatorLivePage::refreshParticipants() {
     for (const Participant& participant : participants) {
         // Named in every course: anonymous only hides names from classmates (C7).
         participantList->addItem(QString::fromStdString(participant.name));
+    }
+    if (participants.empty()) {
+        // A grey hint row that can't be selected.
+        auto* hint = new QListWidgetItem("Students appear here when they join.", participantList);
+        hint->setFlags(Qt::NoItemFlags);
+        hint->setForeground(palette().color(QPalette::PlaceholderText));
     }
 }
 

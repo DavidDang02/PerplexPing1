@@ -29,6 +29,7 @@ protected:
 
 private:
     void refreshParticipants();
+    void refreshQuestions(const Session& session);  // "Questions so far", newest first
     void updateTimer();  // the elapsed time since the session started
     void showSessionCode();  // the code button's normal text
     void copySessionCode();  // to the clipboard, then "Copied!" for a moment
@@ -41,6 +42,8 @@ private:
     TimelineWidget* timeline;
     QLabel* participantsLabel;
     QListWidget* participantList;
+    QLabel* questionsLabel;    // "Questions so far: 3"
+    QListWidget* questionList;
     QLabel* timerLabel;     // "12:34", "1:02:05"
     QLabel* startedLabel;   // "Started at 2:15 PM"
     QTimer* ticker;

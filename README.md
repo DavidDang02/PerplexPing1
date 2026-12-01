@@ -57,6 +57,10 @@ cmake -B build && cmake --build build
 
 If the app shows **Can't reach the server**, the server isn't running (or the host/port differ). The app keeps trying every 2 seconds and logs you back in by itself when it's back.
 
+## Demo data
+
+To try it (or grade it) with a class already set up: after building, `python3 scripts/seed_demo.py build/demo.db` writes a demo course with an educator, three students and a published lecture, then start the server with `--db build/demo.db`. The logins, a one-computer and a two-computer (e.g. Tailscale) setup, and a short tour are in [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
+
 ## Panopto (optional, educators)
 
 Without this the app works fully; only **Find recording** says Panopto isn't set up, and pasting a recording link still works.

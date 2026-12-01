@@ -88,6 +88,11 @@ QString formatQuestionRow(const Session& session, const SessionQuestion& questio
 // "12:34  ·  what is a foreign key?  —  ana  (edited)".
 QString formatViewerQuestion(const Session& session, const SessionQuestion& question);
 
+// A question in the educator's live "Questions so far" list: who and when
+// on the first line, so a long question can't push the name out of view,
+// then the question: "ana  ·  12:34\nwhat is a foreign key?  (edited)".
+QString formatLiveQuestion(const Session& session, const SessionQuestion& question);
+
 // One answer under a question: "Prof. Lee (educator): use a JOIN  (edited)".
 QString formatAnswerRow(const Answer& answer);
 

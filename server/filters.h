@@ -55,4 +55,9 @@ std::vector<Bucket> getBuckets(const Session& session, long long bucketSeconds =
 // nobody pressed Lost. The page can highlight it as "most confusing".
 int getPeakIndex(const std::vector<Bucket>& buckets);
 
+// Seconds into the session of its first signal: the earliest Lost press or
+// question, whichever came first (never below 0). -1 if there are none.
+// The session viewer opens the recording paused there.
+long long getFirstSignalSeconds(const Session& session);
+
 }  // namespace Timeline

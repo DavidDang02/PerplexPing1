@@ -1,7 +1,10 @@
 #include "mainwindow.h"
 
+#include <algorithm>
+
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QToolButton>
 #include <QResizeEvent>
 #include <QVBoxLayout>
@@ -21,6 +24,23 @@ namespace {
 // How long the app may be disconnected before the banner shows. Connecting
 // at startup takes a moment; without this the banner flashes every launch.
 constexpr int kBannerDelayMs = 3000;
+
+// Notices that just say what happened to you rather than confirming
+// something you did: shown in the neutral box, not the green one.
+bool isInfoNotice(AppController::Notice notice) {
+    using N = AppController::Notice;
+    switch (notice) {
+        case N::LoggedOut:
+        case N::SessionJoined:
+        case N::SessionEndedByEducator:
+        case N::EducatorJoined:
+        case N::LoggedOutElsewhere:
+        case N::Reconnected:
+            return true;
+        default:
+            return false;
+    }
+}
 }  // namespace
 
 MainWindow::MainWindow(AppController* controller, QWidget* parent)
@@ -38,7 +58,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
 
     banner = new QLabel(ViewText::getErrorText(Error::ServerUnreachable), central);
     banner->setAlignment(Qt::AlignCenter);
-    banner->setStyleSheet("background:#fde7e9; color:#b00020; padding:8px; font-weight:600;");
+    UiStyle::setErrorBox(banner, " font-weight: 600; border-radius: 0;");
     banner->hide();  // shown only if still disconnected after kBannerDelayMs
     layout->addWidget(banner);
     bannerDelay = new QTimer(this);
@@ -51,10 +71,9 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
         bannerDelay->start();  // the first connection is usually up well before this
     }
 
-    stack = new QStackedWidget(central);
-    layout->addWidget(stack, 1);
-
-    // ---- Bottom: the last notice or error, in a box with an X ----
+    // ---- The status box: the last notice or error, near the top of the
+    // page content so it isn't missed (green done, red error, grey info),
+    // with an X to dismiss it ----
     statusBox = new QFrame(central);
     statusBox->setObjectName("StatusBox");
     auto* statusLayout = new QHBoxLayout(statusBox);
@@ -69,18 +88,20 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     dismissButton->setToolTip("Dismiss");
     dismissButton->setCursor(Qt::PointingHandCursor);
     dismissButton->setAutoRaise(true);
-    // A bare X; a light square only under the mouse. (Its colour comes from
-    // the box: red for an error.)
-    dismissButton->setStyleSheet(
-        "QToolButton { border: none; background: transparent; padding: 2px 6px; }"
-        "QToolButton:hover { background: rgba(127, 127, 127, 0.2); border-radius: 4px; }");
     statusLayout->addWidget(dismissButton, 0, Qt::AlignTop);
     connect(dismissButton, &QToolButton::clicked, this, &MainWindow::clearStatus);
-    auto* statusRow = new QHBoxLayout;
-    statusRow->setContentsMargins(12, 0, 12, 8);
-    statusRow->addWidget(statusBox);
-    layout->addLayout(statusRow);
+    // It floats as a small toast at the bottom left of the page (the main
+    // buttons, Publish and End Session, are at the bottom right)
+    // (placeStatusBox) instead of taking a row in the layout, so showing or
+    // hiding it neither moves nor covers the page's title.
     statusBox->hide();
+    statusTimer = new QTimer(this);
+    statusTimer->setSingleShot(true);
+    statusTimer->setInterval(kStatusHideMs);
+    connect(statusTimer, &QTimer::timeout, this, &MainWindow::clearStatus);
+
+    stack = new QStackedWidget(central);
+    layout->addWidget(stack, 1);
     setCentralWidget(central);
 
     loginPage = new LoginPage(stack);
@@ -140,9 +161,12 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     continueButton->setCursor(Qt::PointingHandCursor);
     continueButton->setMinimumSize(360, 96);
     continueButton->setStyleSheet(
-        QString("#ContinueButton { font-size:%1pt; font-weight:700; color: palette(highlighted-text);"
-                " background-color: palette(highlight); border: none; border-radius: 12px; }"
-                "#ContinueButton:hover { background-color: palette(dark); }")
+        // The same solid blue as kPrimaryButton: palette(highlight) went pale
+        // whenever the window wasn't the active one, so it looked disabled.
+        QString("#ContinueButton { font-size:%1pt; font-weight:700; color: white;"
+                " background-color: #2563eb; border: none; border-radius: 12px; }"
+                "#ContinueButton:hover { background-color: #1d4ed8; }"
+                "#ContinueButton:pressed { background-color: #1e40af; }")
             .arg(UiFont::kHeading));
     overlayLayout->addWidget(continueButton, 0, Qt::AlignHCenter);
     overlayLayout->addStretch(1);
@@ -150,7 +174,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     connect(continueButton, &QPushButton::clicked, endedOverlay, &QWidget::hide);
 
     connect(controller, &AppController::notice, this, [this](AppController::Notice notice) {
-        showStatus(ViewText::getNoticeText(notice), false);
+        showStatus(ViewText::getNoticeText(notice), isInfoNotice(notice) ? "info" : "success");
         if (notice == AppController::Notice::SessionEndedByEducator) {
             showSessionEnded();
         }
@@ -168,7 +192,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
             clearStatus();
             return;
         }
-        showStatus(ViewText::getErrorText(error), true);
+        showStatus(ViewText::getErrorText(error), "error");
     });
     connect(controller, &AppController::stateChanged, this, [this] {
         if (this->controller->getPage() == AppController::Page::Login) {
@@ -185,7 +209,70 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     showPage(controller->getPage());
 }
 
+void MainWindow::showStatus(const QString& text, const QString& kind) {
+    if (text.isEmpty()) {
+        clearStatus();
+        return;
+    }
+    status->setText(text);
+    statusKind = kind;
+    styleStatusBox();
+    statusBox->show();
+    placeStatusBox();
+    // Done and info messages go away by themselves; an error stays until
+    // the next thing happens (another message, or another page).
+    if (kind == "error") {
+        statusTimer->stop();
+    } else {
+        statusTimer->start();
+    }
+}
+
+void MainWindow::clearStatus() {
+    statusTimer->stop();
+    status->clear();
+    statusKind.clear();
+    statusBox->hide();
+}
+
+void MainWindow::placeStatusBox() {
+    if (statusBox->isHidden()) {
+        return;
+    }
+    // A toast in the page's bottom-left corner, at most kToastWidth wide.
+    const QRect page = stack->geometry();
+    const int width = std::max(100, std::min(kToastWidth, page.width() - 32));
+    const int height = statusBox->heightForWidth(width) > 0 ? statusBox->heightForWidth(width)
+                                                            : statusBox->sizeHint().height();
+    statusBox->setGeometry(page.left() + 16, page.bottom() - 16 - height + 1, width, height);
+    statusBox->raise();
+}
+
+void MainWindow::styleStatusBox() {
+    // The box takes the colors of UiStyle's error / success / info boxes
+    // (for the current light or dark mode); the text and the X take its
+    // text color.
+    const QString box = UiStyle::boxStyle(statusKind);
+    static const QRegularExpression kColor("(?:^|;)\\s*color:\\s*([^;]+);");
+    const QString text = kColor.match(box).captured(1).trimmed();
+    statusBox->setStyleSheet(
+        "#StatusBox { " + box + " }"
+        " #StatusBox QLabel { color: " + text + "; background: transparent; border: none;"
+        " font-weight: 600; padding: 2px 4px; }"
+        " #StatusBox QToolButton { color: " + text + "; border: none; background: transparent;"
+        " padding: 2px 6px; }"
+        " #StatusBox QToolButton:hover { background: rgba(127, 127, 127, 0.2); border-radius: 4px; }");
+}
+
+QString MainWindow::statusText() const {
+    return statusBox->isHidden() ? QString() : status->text();
+}
+
 void MainWindow::showPage(AppController::Page page) {
+    if (statusKind == "error") {
+        clearStatus();  // an error belongs to the page it happened on
+    }
+    QTimer::singleShot(0, this, &MainWindow::placeStatusBox);  // the nav bar may come or go
     if (QWidget* widget = pages.value(page)) {
         if (auto* basePage = qobject_cast<BasePage*>(widget)) {
             basePage->clearErrors();
@@ -202,26 +289,6 @@ void MainWindow::showPage(AppController::Page page) {
     }
 }
 
-void MainWindow::showStatus(const QString& text, bool isError) {
-    if (text.isEmpty()) {
-        clearStatus();
-        return;
-    }
-    status->setText(text);
-    statusBox->setStyleSheet(
-        isError ? "#StatusBox { color: #b00020; background-color: #fde7e9;"
-                  " border: 1px solid #b00020; border-radius: 6px; }"
-                  " #StatusBox QLabel { color: #b00020; }"
-                  " #StatusBox QToolButton { color: #b00020; }"
-                : "#StatusBox { border: 1px solid palette(mid); border-radius: 6px; }");
-    statusBox->show();
-}
-
-void MainWindow::clearStatus() {
-    status->clear();
-    statusBox->hide();
-}
-
 void MainWindow::showSessionEnded() {
     endedOverlay->setGeometry(rect());
     endedOverlay->raise();
@@ -233,6 +300,7 @@ void MainWindow::showSessionEnded() {
 
 void MainWindow::resizeEvent(QResizeEvent* event) {
     QMainWindow::resizeEvent(event);
+    QTimer::singleShot(0, this, &MainWindow::placeStatusBox);  // once the layout has the new size
     endedOverlay->setGeometry(rect());
 }
 

@@ -4,10 +4,10 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "confirmdialog.h"
 #include "protocol.h"
 #include "uifonts.h"
 #include "viewtext.h"
@@ -18,7 +18,13 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     : QDialog(parent), controller(controller) {
     setWindowTitle("Account Management");
     setMinimumWidth(600);
+    // The main pages' look: the same text fields, check boxes and outlined
+    // buttons (a dialog is its own window, so it doesn't get the main
+    // window's style sheet by itself).
+    UiStyle::applyTo(this);
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(20, 16, 20, 16);
+    layout->setSpacing(14);
 
     // ---- Change email ----
     auto* emailBox = new QGroupBox("School email", this);
@@ -26,6 +32,10 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     emailEdit = new QLineEdit(emailBox);
     emailEdit->setPlaceholderText("you@scu.edu");
     auto* emailButton = new QPushButton("Update Email", emailBox);
+    emailButton->setStyleSheet(UiStyle::kPrimaryButton);
+    emailButton->setCursor(Qt::PointingHandCursor);
+    const int buttonHeight = emailButton->fontMetrics().height() + 20;  // room for the padding
+    emailButton->setMinimumHeight(buttonHeight);
     emailError = makeErrorLabel();
     emailForm->addRow("Email", emailEdit);
     emailForm->addRow(emailButton);
@@ -44,6 +54,9 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     newPasswordEdit = makePasswordEdit();
     repeatPasswordEdit = makePasswordEdit();
     auto* passwordButton = new QPushButton("Change Password", passwordBox);
+    passwordButton->setStyleSheet(UiStyle::kPrimaryButton);
+    passwordButton->setCursor(Qt::PointingHandCursor);
+    passwordButton->setMinimumHeight(buttonHeight);
     passwordMessage = new QLabel(passwordBox);
     passwordMessage->setWordWrap(true);
     passwordMessage->hide();
@@ -63,7 +76,9 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     deletePasswordEdit = new QLineEdit(deleteBox);
     deletePasswordEdit->setEchoMode(QLineEdit::Password);
     auto* deleteButton = new QPushButton("Delete My Account…", deleteBox);
-    deleteButton->setStyleSheet("color:#b00020;");
+    deleteButton->setStyleSheet(UiStyle::kDangerButton);  // like Log Out
+    deleteButton->setCursor(Qt::PointingHandCursor);
+    deleteButton->setMinimumHeight(buttonHeight);
     deleteError = makeErrorLabel();
     deleteForm->addRow(deleteNote);
     deleteForm->addRow("Password", deletePasswordEdit);
@@ -71,7 +86,8 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     deleteForm->addRow(deleteError);
     layout->addWidget(deleteBox);
 
-    auto* closeButton = new QPushButton("Close", this);
+    auto* closeButton = new QPushButton("Close", this);  // secondary outline
+    closeButton->setCursor(Qt::PointingHandCursor);
     layout->addWidget(closeButton, 0, Qt::AlignRight);
 
     connect(closeButton, &QPushButton::clicked, this, &QDialog::hide);
@@ -84,11 +100,10 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
             &AccountDialog::submitPasswordChange);
     connect(deleteButton, &QPushButton::clicked, this, [this] {
         deleteError->hide();
-        if (QMessageBox::question(this, "Delete account",
-                                  "Delete your account? Your questions and answers stay, "
-                                  "shown as \"Deleted user\". This can't be undone.",
-                                  QMessageBox::Yes | QMessageBox::No,
-                                  QMessageBox::No) == QMessageBox::Yes) {
+        if (confirmDestructive(this, "Delete account",
+                               "Delete your account? Your questions and answers stay, "
+                               "shown as \"Deleted user\". This can't be undone.",
+                               "Delete Account")) {
             this->controller->deleteAccount(deletePasswordEdit->text());
         }
     });
@@ -99,9 +114,7 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
 
 QLabel* AccountDialog::makeErrorLabel() {
     auto* label = new QLabel(this);
-    label->setStyleSheet(
-        "color: #b00020; background-color: #fde7e9; border: 1px solid #b00020;"
-        " border-radius: 4px; padding: 6px;");
+    UiStyle::setErrorBox(label);
     label->setWordWrap(true);
     label->hide();
     return label;
@@ -149,11 +162,7 @@ void AccountDialog::resetPasswordSection() {
 
 void AccountDialog::setPasswordMessage(const QString& text, bool isError) {
     passwordMessage->setText(text);
-    passwordMessage->setStyleSheet(
-        isError ? "color: #b00020; background-color: #fde7e9; border: 1px solid #b00020;"
-                  " border-radius: 4px; padding: 6px;"
-                : "color: #1b5e20; background-color: #e8f5e9; border: 1px solid #2e7d32;"
-                  " border-radius: 4px; padding: 6px;");
+    UiStyle::setBox(passwordMessage, isError);
     passwordMessage->setVisible(!text.isEmpty());
 }
 

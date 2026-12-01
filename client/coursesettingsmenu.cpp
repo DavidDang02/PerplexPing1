@@ -4,11 +4,11 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
+#include "confirmdialog.h"
 #include "protocol.h"
 #include "uifonts.h"
 #include "viewtext.h"
@@ -74,9 +74,7 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     courseLayout->addSpacing(4);
     courseLayout->addLayout(buttons);
     settingsError = new QLabel(courseSection);
-    settingsError->setStyleSheet(
-        "color: #b00020; background-color: #fde7e9; border: 1px solid #b00020;"
-        " border-radius: 4px; padding: 6px;");
+    UiStyle::setErrorBox(settingsError);
     settingsError->setWordWrap(true);
     settingsError->hide();
     courseLayout->addWidget(settingsError);
@@ -182,12 +180,10 @@ void CourseSettingsMenu::deleteCourse() {
     }
     const QString name = QString::fromStdString(detail->course.getName());
     hide();  // the question box goes over the window, not this menu
-    const auto answer = QMessageBox::question(
-        parentWidget(), "Delete course",
-        "Delete \"" + name + "\" with all of its sessions, questions and answers? "
-        "Your students lose access too. This can't be undone.",
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer == QMessageBox::Yes) {
+    if (confirmDestructive(parentWidget(), "Delete course",
+                           "Delete \"" + name + "\" with all of its sessions, questions and "
+                           "answers? Your students lose access too. This can't be undone.",
+                           "Delete Course")) {
         controller->deleteCourse();
     }
 }

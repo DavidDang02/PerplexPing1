@@ -196,6 +196,12 @@ QString formatViewerQuestion(const Session& session, const SessionQuestion& ques
          editedMark(question.isEdited());
 }
 
+QString formatLiveQuestion(const Session& session, const SessionQuestion& question) {
+  return formatAuthor(question.getAuthorState(), question.getAuthorName()) + "  ·  " +
+         formatOffset(session.getOffsetSeconds(question.getTime())) + "\n" +
+         QString::fromStdString(question.getText()) + editedMark(question.isEdited());
+}
+
 QString formatAnswerRow(const Answer& answer) {
   QString who = formatAuthor(answer.getAuthorState(), answer.getAuthorName());
   if (answer.isByEducator()) {

@@ -1,11 +1,172 @@
 #include "videoplayer.h"
 
+#include <algorithm>
+
 #include <QDesktopServices>
 #include <QLabel>
+#include <QResizeEvent>
+#include <QTimer>
+#include <QRegularExpression>
+#include <QUrlQuery>
 #include <QStackedLayout>
 
+#include "recording.h"
+
 #ifdef PERPLEXPING_HAS_WEBENGINE
+#include <QApplication>
+#include <QLocale>
+#include <QWebEnginePage>
+#include <QWebEngineProfile>
+#include <QWebEngineSettings>
 #include <QWebEngineView>
+
+namespace {
+// One disk-backed profile for every player in the app. Qt's default profile
+// keeps nothing after the app quits, so Panopto asked to sign in every run.
+// A named profile stores cookies and cache under the app's data folder
+// (QStandardPaths::AppDataLocation, e.g. ~/Library/Application Support/PerplexPing).
+QWebEngineProfile* sharedProfile() {
+    static QWebEngineProfile* profile = [] {
+        auto* created = new QWebEngineProfile("PerplexPing", qApp);
+        created->setPersistentCookiesPolicy(QWebEngineProfile::ForcePersistentCookies);
+        // A new profile sends no Accept-Language header. Panopto then serves
+        // its player with an empty language (Panopto.lang = ''), and the
+        // player crashes while starting up ("RangeError: Invalid language
+        // tag"): it never creates its video, so it sits on the poster frame
+        // and ignores seek and play. Send the Mac's language instead.
+        QString language = QLocale::system().name().replace('_', '-');
+        if (language.isEmpty() || language == "C") {
+            language = "en-US";
+        }
+        const QString base = language.section('-', 0, 0);
+        created->setHttpAcceptLanguage(base == language ? language : language + "," + base + ";q=0.9");
+        // Clicking a bar or a question is the user's go-ahead to play, but
+        // that click lands on our widgets, not inside the web page, so the
+        // browser's autoplay rule would stop the video at its poster frame
+        // and wait for a second click on Panopto's own play button.
+        created->settings()->setAttribute(QWebEngineSettings::PlaybackRequiresUserGesture, false);
+        return created;
+    }();
+    return profile;
+}
+// Panopto's Embed.aspx page, loaded on its own, sat on its first frame:
+// it ignored autoplay=true and the start time. Instead we host the player
+// through Panopto's official Embed API in a small page of our own and tell
+// it to seek and play once the player says it is ready. The page is given
+// the Panopto server as its base URL (see VideoPlayer::play), so the
+// player's iframe is same-origin with it: the saved Panopto sign-in still
+// applies, and the fallback below can reach into the iframe.
+//
+// Fallback: if the API never reports ready (8 s), or the video still isn't
+// playing 5 s after it did, look inside the iframe ourselves. Press
+// Panopto's own play control when it is showing (that keeps the slide and
+// camera streams in sync); otherwise set the main video's time and play it.
+// %1 = server name, %2 = session id, %3 = start seconds, %4 = autoplay
+// (true: seek and play; false: only cue it there, paused).
+const char* const kWrapperPage = R"HTML(<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+#player { width: 100%; height: 100%; }
+#player iframe { width: 100%; height: 100%; border: 0; }
+</style></head>
+<body><div id="player"></div>
+<script>
+var SERVER = "%1", SESSION = "%2", START = %3, AUTOPLAY = %4;
+var embedApi = null, readyAt = 0, done = false;
+
+// Every iframe the API creates may autoplay and go full screen.
+new MutationObserver(function () {
+    document.querySelectorAll('iframe').forEach(function (f) {
+        if (f.getAttribute('allow') !== 'autoplay; fullscreen') {
+            f.setAttribute('allow', 'autoplay; fullscreen');
+            f.setAttribute('allowfullscreen', '');
+        }
+    });
+}).observe(document.documentElement, { childList: true, subtree: true });
+
+function frameDoc() {
+    var f = document.querySelector('#player iframe');
+    try { return f ? f.contentDocument : null; } catch (e) { return null; }
+}
+function videos() {
+    var d = frameDoc();
+    return d ? Array.from(d.querySelectorAll('video')) : [];
+}
+function playing() {
+    return videos().some(function (v) { return !v.paused && v.readyState >= 2; });
+}
+function mainVideo(list) {
+    return list.reduce(function (best, v) {
+        return (v.clientWidth * v.clientHeight > best.clientWidth * best.clientHeight) ? v : best;
+    }, list[0]);
+}
+
+var tries = 0, pressedAt = 0;
+function fallbackTick() {
+    if (playing() || tries++ > 60) { done = true; markReady(); return; }
+    setTimeout(fallbackTick, 500);
+    if (Date.now() - pressedAt < 3000) { return; }  // let a press take effect
+    var d = frameDoc();
+    if (!d) { return; }
+    var button = d.getElementById('splashPlayIconContainer') ||
+                 d.getElementById('playIconContainer') ||
+                 d.getElementById('playButton');
+    var list = videos();
+    var ready = list.filter(function (v) { return v.readyState >= 1; });
+    if (ready.length) {
+        var v = mainVideo(ready);
+        if (Math.abs(v.currentTime - START) > 2) { v.currentTime = START; }
+    }
+    if (button && button.offsetParent) {
+        button.click();
+        pressedAt = Date.now();
+    } else if (ready.length) {
+        var p = mainVideo(ready).play();
+        if (p && p.catch) { p.catch(function () {}); }
+        pressedAt = Date.now();
+    }
+}
+function startFallback() {
+    if (done || playing()) { return; }
+    done = true;  // run the fallback loop only once
+    tries = 0;
+    fallbackTick();
+}
+
+// The app hides its "Loading recording..." cover when the title says so.
+function markReady() { document.title = "pp-ready"; }
+
+function onApiReady() {
+    readyAt = Date.now();
+    markReady();
+    try {
+        embedApi.seekTo(START);
+        if (AUTOPLAY) { embedApi.playVideo(); }
+    } catch (e) {}
+    if (!AUTOPLAY) { done = true; return; }  // cued only: no play fallback
+    setTimeout(function () { if (!playing()) { done = false; startFallback(); } }, 5000);
+}
+
+function create() {
+    embedApi = new EmbedApi("player", {
+        width: "100%", height: "100%",
+        serverName: SERVER, sessionId: SESSION,
+        videoParams: {
+            interactivity: "none", showtitle: "false", showBrand: "false",
+            offerviewer: "false", autoplay: String(AUTOPLAY), start: String(START)
+        },
+        events: { onReady: onApiReady }
+    });
+}
+
+setTimeout(function () { if (!readyAt && AUTOPLAY) { startFallback(); } }, 8000);
+</script>
+<script src="https://developers.panopto.com/scripts/embedapi.min.js" onload="create()"
+  onerror="document.getElementById('player').innerHTML='<iframe src=\'https://'+SERVER+'/Panopto/Pages/Embed.aspx?id='+SESSION+'&start='+START+'&autoplay='+AUTOPLAY+'&offerviewer=false&showtitle=false&showbrand=false&interactivity=none\'></iframe>'"></script>
+</body></html>
+)HTML";
+}  // namespace
 #endif
 
 VideoPlayer::VideoPlayer(QWidget* parent) : QWidget(parent) {
@@ -15,32 +176,134 @@ VideoPlayer::VideoPlayer(QWidget* parent) : QWidget(parent) {
     message->setAlignment(Qt::AlignCenter);
     message->setWordWrap(true);
     message->setStyleSheet("background:#111; color:#ddd; padding:12px;");
-    message->setMinimumHeight(180);
     stack->addWidget(message);
 
 #ifdef PERPLEXPING_HAS_WEBENGINE
     web = new QWebEngineView(this);
-    web->setMinimumHeight(240);
+    web->setPage(new QWebEnginePage(sharedProfile(), web));
     stack->addWidget(web);
+    // The wrapper page sets its title to "pp-ready" once Panopto's player
+    // says it is ready (EmbedApi onReady), or once the fallback has it playing.
+    connect(web, &QWebEngineView::titleChanged, this, [this](const QString& title) {
+        if (title == "pp-ready") {
+            hideLoading();
+        }
+    });
 #endif
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    // "Loading recording..." over the video until the player is ready, at
+    // most kLoadingTimeoutMs.
+    loading = new QLabel("Loading recording...", this);
+    loading->setAlignment(Qt::AlignCenter);
+    loading->setStyleSheet("background:#000; color:#ddd;");
+    loading->hide();
+    loadingTimer = new QTimer(this);
+    loadingTimer->setSingleShot(true);
+    loadingTimer->setInterval(kLoadingTimeoutMs);
+    connect(loadingTimer, &QTimer::timeout, this, &VideoPlayer::hideLoading);
+    message->setMinimumHeight(kMinHeight);
+    QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    policy.setHeightForWidth(true);
+    setSizePolicy(policy);
+    setMinimumHeight(kMinHeight);
+}
+
+bool VideoPlayer::hasHeightForWidth() const {
+    return true;
+}
+
+int VideoPlayer::heightForWidth(int width) const {
+    return std::max(kMinHeight, width * 9 / 16);
+}
+
+QSize VideoPlayer::sizeHint() const {
+    const int width = 640;
+    return {width, heightForWidth(width)};
 }
 
 void VideoPlayer::play(const QUrl& url) {
+    load(url, true);
+}
+
+void VideoPlayer::cue(const QUrl& url) {
+    load(url, false);
+}
+
+void VideoPlayer::load(const QUrl& url, bool autoplay) {
 #ifdef PERPLEXPING_HAS_WEBENGINE
-    web->load(url);
+    // A Panopto link names its session in id=<GUID> and may say where to
+    // start in start=<seconds>. Anything else is loaded as it is.
+    const QUrlQuery query(url);
+    static const QRegularExpression kGuid(
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+    const QString host = url.host();
+    const QString sessionId = query.queryItemValue("id");
+    showLoading();
+    if (url.scheme() != "https" || host.isEmpty() || !kGuid.match(sessionId).hasMatch()) {
+        // Not through our wrapper page, so no ready signal: done when loaded.
+        connect(web, &QWebEngineView::loadFinished, this, &VideoPlayer::hideLoading,
+                Qt::SingleShotConnection);
+        std::string link = Recording::toEmbedLink(url.toString().toStdString());
+        if (!autoplay) {  // the embed link asks to autoplay; a cue doesn't
+            const size_t at = link.find("autoplay=true");
+            if (at != std::string::npos) {
+                link.replace(at, std::string("autoplay=true").size(), "autoplay=false");
+            }
+        }
+        web->load(QUrl(QString::fromStdString(link)));
+        stack->setCurrentWidget(web);
+        return;
+    }
+    bool ok = false;
+    const double start = query.queryItemValue("start").toDouble(&ok);
+    const long long seconds = ok && start > 0 ? static_cast<long long>(start) : 0;
+    // The base URL makes the page's origin the Panopto server (see kWrapperPage).
+    web->setHtml(QString::fromUtf8(kWrapperPage)
+                     .arg(host, sessionId, QString::number(seconds), autoplay ? "true" : "false"),
+                 QUrl("https://" + host + "/"));
     stack->setCurrentWidget(web);
 #else
+    if (!autoplay) {  // no in-app player: wait for a click, then open the browser
+        message->setText("Click a bar or a question to play that moment.");
+        stack->setCurrentWidget(message);
+        return;
+    }
     QDesktopServices::openUrl(url);
     message->setText("Opened the recording in your browser.");
     stack->setCurrentWidget(message);
 #endif
 }
 
+void VideoPlayer::showLoading() {
+    loading->setGeometry(rect());
+    loading->raise();
+    loading->show();
+    loadingTimer->start();
+}
+
+void VideoPlayer::hideLoading() {
+    loadingTimer->stop();
+    loading->hide();
+}
+
+void VideoPlayer::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    loading->setGeometry(rect());
+}
+
 void VideoPlayer::clear(const QString& text) {
+    hideLoading();
 #ifdef PERPLEXPING_HAS_WEBENGINE
     web->setUrl(QUrl("about:blank"));
 #endif
     message->setText(text);
     stack->setCurrentWidget(message);
+}
+
+bool VideoPlayer::isLoading() const {
+    return !loading->isHidden();
+}
+
+bool VideoPlayer::isShowingMessage() const {
+    return stack->currentWidget() == message;
 }
