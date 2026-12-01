@@ -1,6 +1,7 @@
 #include "loginpage.h"
 
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -11,60 +12,108 @@
 #include "uifonts.h"
 
 LoginPage::LoginPage(QWidget* parent) : QWidget(parent) {
-  // A column in the middle of the page: stretch | form | stretch.
-  auto* outerLayout = new QHBoxLayout(this);
-  auto* formPanel = new QWidget(this);
-  formPanel->setMinimumWidth(640);
-  formPanel->setMaximumWidth(760);
+  // A card in the middle of the page: stretch | card | stretch, both ways.
+  auto* outerLayout = new QVBoxLayout(this);
+  auto* row = new QHBoxLayout;
+  auto* card = new QFrame(this);
+  card->setObjectName("LoginCard");
+  card->setFixedWidth(440);  // ~400 px of form inside the padding
+  card->setStyleSheet(
+      "#LoginCard { background-color: palette(base); border: 1px solid palette(mid);"
+      " border-radius: 12px; }");
   outerLayout->addStretch();
-  outerLayout->addWidget(formPanel);
+  row->addStretch();
+  row->addWidget(card);
+  row->addStretch();
+  outerLayout->addLayout(row);
   outerLayout->addStretch();
 
-  // Inside it, top to bottom, centred vertically.
-  auto* mainLayout = new QVBoxLayout(formPanel);
-  mainLayout->addStretch();
+  auto* mainLayout = new QVBoxLayout(card);
+  mainLayout->setContentsMargins(20, 24, 20, 20);
+  mainLayout->setSpacing(10);
 
-  titleLabel = new QLabel("PerplexPing", formPanel);
+  titleLabel = new QLabel("PerplexPing", card);
   titleLabel->setAlignment(Qt::AlignCenter);
   QFont titleFont = titleLabel->font();
   titleFont.setPointSize(UiFont::kBrand);
   titleFont.setBold(true);
   titleLabel->setFont(titleFont);
   mainLayout->addWidget(titleLabel);
+  subtitleLabel = new QLabel(card);
+  subtitleLabel->setAlignment(Qt::AlignCenter);
+  subtitleLabel->setStyleSheet("color: palette(placeholder-text);");
+  mainLayout->addWidget(subtitleLabel);
+  mainLayout->addSpacing(6);
 
   auto* formLayout = new QFormLayout;
   formLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  usernameEdit = new QLineEdit(formPanel);
+  formLayout->setRowWrapPolicy(QFormLayout::WrapAllRows);  // labels above the boxes: fits 400 px
+  usernameEdit = new QLineEdit(card);
   usernameEdit->setPlaceholderText("Username");
-  passwordEdit = new QLineEdit(formPanel);
+  passwordEdit = new QLineEdit(card);
   passwordEdit->setEchoMode(QLineEdit::Password);
   passwordEdit->setPlaceholderText("Password");
-  emailEdit = new QLineEdit(formPanel);
-  emailEdit->setPlaceholderText("you@scu.edu (only for Create Account)");
+  emailLabel = new QLabel("School email", card);
+  emailEdit = new QLineEdit(card);
+  emailEdit->setPlaceholderText("you@scu.edu");
   formLayout->addRow("Username", usernameEdit);
   formLayout->addRow("Password", passwordEdit);
-  formLayout->addRow("School email", emailEdit);
+  formLayout->addRow(emailLabel, emailEdit);
   mainLayout->addLayout(formLayout);
 
-  errorLabel = new QLabel(formPanel);
-  errorLabel->setStyleSheet(
-      "color: #b00020; background-color: #fde7e9; border: 1px solid #b00020;"
-      " border-radius: 4px; padding: 6px;");
+  errorLabel = new QLabel(card);
+  UiStyle::setErrorBox(errorLabel);
   errorLabel->setAlignment(Qt::AlignCenter);
   errorLabel->setWordWrap(true);
   errorLabel->hide();
   mainLayout->addWidget(errorLabel);
 
-  loginButton = new QPushButton("Log In", formPanel);
-  registerButton = new QPushButton("Create Account", formPanel);
+  loginButton = new QPushButton("Log In", card);
+  loginButton->setStyleSheet(UiStyle::kPrimaryButton);
+  loginButton->setCursor(Qt::PointingHandCursor);
+  registerButton = new QPushButton("Create Account", card);
+  registerButton->setStyleSheet(UiStyle::kPrimaryButton);
+  registerButton->setCursor(Qt::PointingHandCursor);
   mainLayout->addWidget(loginButton);
   mainLayout->addWidget(registerButton);
-  mainLayout->addStretch();
+
+  switchButton = new QPushButton(card);
+  switchButton->setStyleSheet(UiStyle::kLinkButton);
+  switchButton->setCursor(Qt::PointingHandCursor);
+  switchButton->setFocusPolicy(Qt::TabFocus);
+  mainLayout->addWidget(switchButton, 0, Qt::AlignHCenter);
 
   connect(loginButton, &QPushButton::clicked, this, &LoginPage::loginClicked);
   connect(registerButton, &QPushButton::clicked, this, &LoginPage::registerClicked);
-  // Pressing Enter in the password field also logs in.
-  connect(passwordEdit, &QLineEdit::returnPressed, this, &LoginPage::loginClicked);
+  connect(switchButton, &QPushButton::clicked, this, [this] { setCreateMode(!createMode); });
+  // Enter in the last box presses the mode's button.
+  connect(passwordEdit, &QLineEdit::returnPressed, this, [this] {
+    if (createMode) {
+      emailEdit->setFocus();
+    } else {
+      emit loginClicked();
+    }
+  });
+  connect(emailEdit, &QLineEdit::returnPressed, this, &LoginPage::registerClicked);
+
+  setCreateMode(false);
+}
+
+void LoginPage::setCreateMode(bool create) {
+  createMode = create;
+  subtitleLabel->setText(create ? "Create an account" : "Log in");
+  emailLabel->setVisible(create);
+  emailEdit->setVisible(create);
+  loginButton->setVisible(!create);
+  registerButton->setVisible(create);
+  loginButton->setDefault(!create);
+  registerButton->setDefault(create);
+  switchButton->setText(create ? "Have an account? Log in" : "New here? Create an account");
+  clearError();
+}
+
+bool LoginPage::isCreateMode() const {
+  return createMode;
 }
 
 QString LoginPage::username() const {
@@ -83,7 +132,7 @@ void LoginPage::clearFields() {
   usernameEdit->clear();
   passwordEdit->clear();
   emailEdit->clear();
-  clearError();
+  setCreateMode(false);  // back to Log In, e.g. after logging out
   usernameEdit->setFocus();
 }
 

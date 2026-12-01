@@ -168,6 +168,7 @@ QIcon makeBellIcon(const QColor& color, int unread, qreal dpr) {
 QToolButton* makeIconButton(const QString& tip, QWidget* parent) {
     auto* button = new QToolButton(parent);
     button->setAutoRaise(true);  // flat until hovered, like other apps' toolbars
+    button->setStyleSheet(UiStyle::kIconButton);  // no grey box; a soft highlight on hover
     button->setIconSize(QSize(kIconSize, kIconSize));
     button->setToolTip(tip);
     button->setCursor(Qt::PointingHandCursor);
@@ -207,7 +208,8 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
     brandFont.setPointSize(UiFont::kBrand);
     brandFont.setBold(true);
     brandButton->setFont(brandFont);
-    brandButton->setStyleSheet("QPushButton { border: none; padding: 2px 4px; text-align: left; }"
+    brandButton->setStyleSheet("QPushButton { border: none; padding: 2px 4px; text-align: left;"
+                               " background: transparent; }"
                                "QPushButton:hover { color: palette(highlight); }");
     // Then the back arrow, on every page but My Courses.
     backButton = makeIconButton("Back", this);
@@ -226,8 +228,8 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
     viewLabel->setAlignment(Qt::AlignCenter);
 
     // ---- Right: people and cog (in a course), bell, then user ----
-    membersButton = makeIconButton("People in this course", this);
-    settingsButton = makeIconButton("Course settings", this);
+    membersButton = makeIconButton("People", this);
+    settingsButton = makeIconButton("Settings", this);
     bellButton = makeIconButton("Notifications", this);
     userButton = makeIconButton("Account", this);
     auto* right = new QHBoxLayout;
@@ -506,8 +508,6 @@ void NavBar::refreshPageControls() {
     } else if (membersPopup->isVisible()) {
         refreshMembers();  // someone joined (courseChanged reloads the course)
     }
-    settingsButton->setToolTip(controller->getRole() == CourseRole::Educator ? "Course settings"
-                                                                             : "Notification settings");
     if (!inCourse) {
         settingsMenu->hide();
     } else if (settingsMenu->isVisible()) {
