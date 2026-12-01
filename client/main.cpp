@@ -23,10 +23,16 @@
 #include "uifonts.h"
 
 int main(int argc, char* argv[]) {
+    // The video player is started by a click on our own widgets, not inside
+    // the web page, so let its media play without a click in the page.
+    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--autoplay-policy=no-user-gesture-required");
+    }
     QApplication app(argc, argv);
     QApplication::setApplicationName("PerplexPing");
     QApplication::setApplicationVersion("1.0");
     UiFont::applyTo(app);  // 20 pt minimum everywhere
+    UiStyle::watchTheme(app);  // restyle when the Mac switches light/dark mode
 
     QCommandLineParser parser;
     parser.setApplicationDescription("PerplexPing: tell your instructor when you're lost.");
@@ -68,6 +74,7 @@ int main(int argc, char* argv[]) {
     QSettings settings("PerplexPing", "PerplexPing");
     controller.setSettingsStore(&settings);
     MainWindow window(&controller);
+    UiStyle::applyTo(&window);  // text fields, check boxes and buttons, light and dark mode
     window.showMaximized();  // fills the screen; the restore size is MainWindow's 1440x960
     client.start();
 
