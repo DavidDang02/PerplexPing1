@@ -166,7 +166,7 @@ inline QString errorBox() {
                       " border-radius: 6px; padding: 6px;";
 }
 inline QString successBox() {
-    return isDark() ? "color: #bbf7d0; background-color: #133d1f; border: 1px solid #2563eb;"
+    return isDark() ? "color: #bbf7d0; background-color: #133d1f; border: 1px solid #16a34a;"
                       " border-radius: 6px; padding: 6px;"
                     : "color: #1b5e20; background-color: #e8f5e9; border: 1px solid #a5d6a7;"
                       " border-radius: 6px; padding: 6px;";

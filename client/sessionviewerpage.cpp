@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -24,6 +25,7 @@
 #include <QTextLayout>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -69,7 +71,9 @@ qreal wrappedHeight(const QString& text, const QFont& font, qreal width) {
 // row nor breaks a long word, so this draws the text itself.
 class WrappingDelegate : public QStyledItemDelegate {
 public:
-    explicit WrappingDelegate(QTreeView* view) : QStyledItemDelegate(view), view(view) {}
+    // `flash` says how strongly a row is flashed right now (0 = not at all).
+    WrappingDelegate(QTreeView* view, std::function<double(const QModelIndex&)> flash)
+        : QStyledItemDelegate(view), view(view), flash(std::move(flash)) {}
 
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
         QStyleOptionViewItem opt(option);
@@ -111,6 +115,16 @@ public:
         painter->drawText(QRectF(textRect.left(), opt.rect.top() + std::max(0, padding),
                                  textRect.width(), opt.rect.height()),
                           text, wrapOption());
+        // A flashing row (its timeline bar was clicked): the same bright
+        // outline the timeline flashes, near-white in dark mode, grey in light.
+        if (const double strength = flash ? flash(index) : 0; strength > 0) {
+            QColor outline = UiStyle::isDark() ? QColor(250, 250, 250) : QColor(120, 120, 120);
+            outline.setAlphaF(strength);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(outline, 2));
+            painter->drawRoundedRect(QRectF(opt.rect).adjusted(1.5, 1.5, -1.5, -1.5), 4, 4);
+        }
         painter->restore();
     }
 
@@ -121,6 +135,7 @@ private:
     }
 
     QTreeView* view;
+    std::function<double(const QModelIndex&)> flash;
 };
 }  // namespace
 
@@ -242,7 +257,7 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     auto* rightColumn = new QWidget(splitter);
     auto* rightColumnLayout = new QVBoxLayout(rightColumn);
     rightColumnLayout->setContentsMargins(0, 0, 0, 0);
-    auto* rightScroll = new QScrollArea(rightColumn);
+    auto* rightScroll = questionScroll = new QScrollArea(rightColumn);
     rightScroll->setWidgetResizable(true);
     rightScroll->setFrameShape(QFrame::NoFrame);
     rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -264,7 +279,12 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     questionTree->setWordWrap(true);
     questionTree->setUniformRowHeights(false);
     questionTree->setTextElideMode(Qt::ElideNone);
-    questionTree->setItemDelegate(new WrappingDelegate(questionTree));
+    questionTree->setItemDelegate(new WrappingDelegate(questionTree, [this](const QModelIndex& index) {
+        // Question rows only (answers have an answer id).
+        const bool flashing = index.data(kAnswerRole).toInt() == 0 &&
+                              flashingQuestions.contains(index.data(kQuestionRole).toInt());
+        return flashing ? questionFlash : 0.0;
+    }));
     // Answers always show under their question: no expand arrows.
     questionTree->setRootIsDecorated(false);
     questionTree->setItemsExpandable(false);
@@ -352,7 +372,10 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
         }
     });
 
-    connect(timeline, &TimelineWidget::barClicked, controller, &AppController::jumpTo);
+    connect(timeline, &TimelineWidget::barClicked, this, [this](long long from, long long to) {
+        flashQuestions(from, to);
+        this->controller->jumpTo(from);
+    });
     // The line on the timeline follows the video: video seconds minus where
     // the session starts in the video.
     connect(player, &VideoPlayer::positionChanged, this, [this](double videoSeconds) {
@@ -618,6 +641,57 @@ void SessionViewerPage::onItemClicked(QTreeWidgetItem* item) {
         timeline->flashAt(seconds);  // shows where on the timeline it was asked
         controller->jumpTo(seconds);
     }
+}
+
+void SessionViewerPage::flashQuestions(long long from, long long to) {
+    const auto& session = controller->getOpenSession();
+    if (!session) {
+        return;
+    }
+    flashingQuestions.clear();
+    QTreeWidgetItem* first = nullptr;
+    for (int i = 0; i < questionTree->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* item = questionTree->topLevelItem(i);
+        const int id = item->data(0, kQuestionRole).toInt();
+        const SessionQuestion* question = session->findQuestion(id);
+        if (!question) {
+            continue;
+        }
+        const long long seconds = session->getOffsetSeconds(question->getTime());
+        if (seconds >= from && seconds < to) {
+            flashingQuestions.insert(id);
+            if (!first) {
+                first = item;
+            }
+        }
+    }
+    if (!first) {
+        return;
+    }
+    // The list is as tall as its rows and the column scrolls: bring the
+    // first flashed question into view.
+    const QRect row = questionTree->visualItemRect(first);
+    const QPoint top = questionTree->viewport()->mapTo(questionScroll->widget(), row.topLeft());
+    questionScroll->ensureVisible(top.x(), top.y() + row.height() / 2, 0, row.height() / 2 + 24);
+
+    if (!questionFlashAnimation) {
+        questionFlashAnimation = new QVariantAnimation(this);
+        questionFlashAnimation->setStartValue(0.0);
+        questionFlashAnimation->setEndValue(1.0);
+        questionFlashAnimation->setDuration(TimelineWidget::kFlashMs);
+        connect(questionFlashAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            // Two pulses, in step with the timeline's flash.
+            questionFlash = std::abs(std::sin(2 * M_PI * value.toDouble()));
+            questionTree->viewport()->update();
+        });
+        connect(questionFlashAnimation, &QVariantAnimation::finished, this, [this] {
+            flashingQuestions.clear();
+            questionFlash = 0;
+            questionTree->viewport()->update();
+        });
+    }
+    questionFlashAnimation->stop();
+    questionFlashAnimation->start();
 }
 
 void SessionViewerPage::editAnswer() {

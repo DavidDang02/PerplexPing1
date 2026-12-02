@@ -15,6 +15,7 @@
 
 #include "basepage.h"
 
+#include <QSet>
 #include <QUrl>
 
 class QCheckBox;
@@ -23,8 +24,10 @@ class QGroupBox;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
 class QTreeWidget;
 class QTreeWidgetItem;
+class QVariantAnimation;
 class QVBoxLayout;
 class TimelineWidget;
 class VideoPlayer;
@@ -46,6 +49,10 @@ private:
     int selectedQuestionId() const;  // the question, or the question of the selected answer
     int selectedAnswerId() const;    // 0 unless an answer row is selected
     void onItemClicked(QTreeWidgetItem* item);
+    // A timeline bar was clicked: outline the questions asked in
+    // [from, to) seconds into the session, flashing twice like the bar does
+    // for a question click, and scroll the first one into view.
+    void flashQuestions(long long from, long long to);
     void editAnswer();
     void deleteAnswer();
     void deleteQuestion();
@@ -86,7 +93,11 @@ private:
     // Questions.
     QLineEdit* searchEdit;
     QCheckBox* unansweredBox;
+    QScrollArea* questionScroll;
     QTreeWidget* questionTree;
+    QSet<int> flashingQuestions;  // question ids being flashed
+    double questionFlash = 0;     // 0..1, how visible their outline is now
+    QVariantAnimation* questionFlashAnimation = nullptr;
     QLabel* emptyLabel;
     QPushButton* deleteQuestionButton;
     QPushButton* editAnswerButton;

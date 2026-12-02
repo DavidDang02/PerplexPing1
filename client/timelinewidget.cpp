@@ -191,8 +191,12 @@ void TimelineWidget::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QRectF area = plotArea();
-    const QColor axisColor = palette().color(QPalette::Mid);
-    const QColor labelColor = palette().color(QPalette::PlaceholderText);
+    // The app's own dark-mode check: this widget's palette can say "dark
+    // text" in dark mode, which drew the axis black on a black page.
+    const bool dark = UiStyle::isDark();
+    const QColor axisColor = dark ? QColor(150, 150, 150) : palette().color(QPalette::Mid);
+    const QColor labelColor = dark ? QColor(200, 200, 200) : palette().color(QPalette::PlaceholderText);
+    const QColor peakColor = dark ? QColor(235, 235, 235) : palette().color(QPalette::Text);
     const QFont small = axisFont();
     const QFontMetrics metrics(small);
     painter.setFont(small);
@@ -272,7 +276,7 @@ void TimelineWidget::paintEvent(QPaintEvent*) {
 
         if (static_cast<int>(i) == peakIndex) {
             painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(palette().color(QPalette::Text), 2));
+            painter.setPen(QPen(peakColor, 2));
             painter.drawRect(QRectF(x, area.top(), w, area.height()));
         }
         if (static_cast<int>(i) == flashIndex && flashStrength > 0) {
@@ -328,6 +332,6 @@ void TimelineWidget::mousePressEvent(QMouseEvent* event) {
     }
     const int index = barAt(static_cast<int>(event->position().x()));
     if (index >= 0) {
-        emit barClicked(buckets[index].startSeconds);
+        emit barClicked(buckets[index].startSeconds, buckets[index].startSeconds + bucketSeconds());
     }
 }

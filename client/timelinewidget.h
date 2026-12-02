@@ -2,7 +2,8 @@
 // red, questions stacked on top in blue); the peak bar is outlined. Hovering
 // a bar shows its numbers (and tints it when bars are clickable); clicking
 // one emits barClicked with the seconds into the session where it starts
-// (the page passes that to AppController::jumpTo). A vertical line shows
+// and ends (the page passes the start to AppController::jumpTo, and flashes
+// the questions asked in that span). A vertical line shows
 // where the video is (setPlayhead), and flashAt briefly outlines one bar
 // (feedback for a question click). Draws only what it is handed.
 //
@@ -57,7 +58,8 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
-    void barClicked(long long sessionSeconds);
+    // The bar covers [sessionSeconds, endSeconds).
+    void barClicked(long long sessionSeconds, long long endSeconds);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
