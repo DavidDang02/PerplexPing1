@@ -2,7 +2,9 @@
 
 #include <algorithm>
 
+#include <QDateTime>
 #include <QJsonArray>
+#include <QStringList>
 
 #include "protocol.h"
 #include "recording.h"
@@ -195,16 +197,37 @@ bool AppController::markUnansweredSeen(int questionId) {
         return false;
     }
     const int userId = user->getId();
+    pruneUnansweredSeen(userId);
     const QString key = QString("notifications/user%1/unansweredSeen/q%2").arg(userId).arg(questionId);
     if (seenUnanswered.count({userId, questionId}) != 0 ||
-        (settingsStore && settingsStore->value(key, false).toBool())) {
+        (settingsStore && settingsStore->contains(key))) {
         return false;
     }
     seenUnanswered.insert({userId, questionId});
     if (settingsStore) {
-        settingsStore->setValue(key, true);
+        // When it was seen, so pruneUnansweredSeen can let it go later.
+        settingsStore->setValue(key, QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     }
     return true;
+}
+
+void AppController::pruneUnansweredSeen(int userId) {
+    if (!settingsStore || !prunedSeenUsers.insert(userId).second) {
+        return;  // no store, or already done this run
+    }
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    settingsStore->beginGroup(QString("notifications/user%1/unansweredSeen").arg(userId));
+    const QStringList keys = settingsStore->childKeys();
+    for (const QString& key : keys) {
+        const QDateTime seenAt = QDateTime::fromString(settingsStore->value(key).toString(), Qt::ISODate);
+        if (!seenAt.isValid()) {
+            // Saved before dates were kept ("true"): start its clock now.
+            settingsStore->setValue(key, now.toString(Qt::ISODate));
+        } else if (seenAt.daysTo(now) > kUnansweredSeenKeepDays) {
+            settingsStore->remove(key);
+        }
+    }
+    settingsStore->endGroup();
 }
 
 void AppController::setNotificationSettings(int courseId, NotificationSettings settings) {
@@ -1021,9 +1044,11 @@ void AppController::onPush(const QJsonObject& push) {
         n.sessionName = push[Field::kName].toString().toStdString();
         addNotification(n);
     } else if (type == Reply::kQuestionUnanswered) {
-        // Turned off, or already in the bell at an earlier login: nothing.
-        if (!getNotificationSettings(courseId).questionUnanswered ||
-            !markUnansweredSeen(push[Field::kQuestionId].toInt())) {
+        // Already in the bell at an earlier login, or turned off: nothing.
+        // It is marked seen either way, so turning the setting back on
+        // doesn't bring up a week of old questions at once.
+        const bool firstTime = markUnansweredSeen(push[Field::kQuestionId].toInt());
+        if (!firstTime || !getNotificationSettings(courseId).questionUnanswered) {
             return;
         }
         AppNotification n;

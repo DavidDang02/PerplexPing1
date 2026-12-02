@@ -12,7 +12,10 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QHostAddress>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QUrlQuery>
 
 #include <chrono>
@@ -703,6 +706,54 @@ TEST_CASE("E2E: notification settings turn a course's notifications off, per use
     ana->logIn(QStringLiteral("ana"), QStringLiteral("password123"));
     REQUIRE(waitFor([&] { return ana->getPage() == Page::Courses; }));
     CHECK_FALSE(ana->getNotificationSettings(courseId).sessionPublished);
+}
+
+TEST_CASE("E2E: an unanswered question reaches the bell once, and not after its setting was off") {
+    Lecture l;
+    App& prof = *l.prof;
+    const int courseId = prof->getOpenCourse()->course.getId();
+    const int sessionId = prof.open().getId();
+    const int userId = prof->getUser()->getId();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QSettings store(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const QString seen = QStringLiteral("notifications/user%1/unansweredSeen/").arg(userId);
+    // From earlier runs: one seen long ago, one saved before dates were kept.
+    store.setValue(seen + "q1", QDateTime::currentDateTimeUtc().addDays(-30).toString(Qt::ISODate));
+    store.setValue(seen + "q2", true);
+    prof->setSettingsStore(&store);
+
+    // What the server sends for a question unanswered for 24 hours.
+    auto overdue = [&](int questionId) {
+        QJsonObject push = Protocol::makeMessage(Protocol::Reply::kQuestionUnanswered);
+        push[Protocol::Field::kCourseId] = courseId;
+        push[Protocol::Field::kSessionId] = sessionId;
+        push[Protocol::Field::kQuestionId] = questionId;
+        push[Protocol::Field::kName] = QStringLiteral("Lecture 1: Recursion");
+        push[Protocol::Field::kText] = QStringLiteral("Why?");
+        emit prof.client.pushReceived(push);
+    };
+
+    // Turned off: nothing in the bell, but the question counts as seen.
+    NotificationSettings off;
+    off.questionUnanswered = false;
+    prof->setNotificationSettings(courseId, off);
+    overdue(9001);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 0);
+
+    // Turned back on: that old question stays quiet; a new one shows once.
+    prof->setNotificationSettings(courseId, NotificationSettings{});
+    overdue(9001);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 0);
+    overdue(9002);
+    overdue(9002);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 1);
+
+    // Old marks are let go; an undated one gets a date; new ones are kept.
+    CHECK_FALSE(store.contains(seen + "q1"));
+    CHECK(QDateTime::fromString(store.value(seen + "q2").toString(), Qt::ISODate).isValid());
+    CHECK(store.contains(seen + "q9001"));
+    CHECK(store.contains(seen + "q9002"));
 }
 
 namespace {

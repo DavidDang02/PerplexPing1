@@ -5,7 +5,7 @@
 //
 // Pages call the slots below when the user does something, and listen to
 // the signals to know what to show. The controller:
-//   * sends the matching request (CONTRACT.md 6),
+//   * sends the matching request (server/protocol.h),
 //   * changes what it holds ONLY after the server says yes (so the screen
 //     never shows something that didn't save),
 //   * applies pushes from other users (live pings, answers, renames...),
@@ -312,7 +312,17 @@ private:
     // settingsStore, between runs.
     std::set<std::pair<int, int>> seenUnanswered;
     // True the first time; false if this question was already announced.
+    // Called even while the setting is off, so turning it back on doesn't
+    // bring up questions from earlier logins all at once.
     bool markUnansweredSeen(int questionId);
+    // The server only sends questions from the last
+    // SessionQuestion::kUnansweredAfter + kUnansweredLookback (8 days), so a
+    // "seen" mark older than that (plus a day) can't be needed again and is
+    // removed, once per run.
+    static constexpr int kUnansweredSeenKeepDays =
+        static_cast<int>((SessionQuestion::kUnansweredAfter + SessionQuestion::kUnansweredLookback).count() / 24) + 1;
+    void pruneUnansweredSeen(int userId);
+    std::set<int> prunedSeenUsers;
     std::string sessionQuery;
     std::string questionQuery;
     bool unansweredOnly = false;
