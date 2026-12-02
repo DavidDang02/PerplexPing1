@@ -3,9 +3,8 @@
 // publishing; for students it opens once published.
 //
 // Left: the confusion timeline (click a bar to play that moment) and the
-// video player. The educator also gets the Recording card: Find recording
-// from the course's linked Panopto folder (a one-time setup card links it),
-// or paste a link + "session starts at"; and Publish.
+// video player. The educator also gets the Recording card: paste the
+// lecture's link + "session starts at"; and Publish.
 // Right: the questions with their answers (search box + "Unanswered only"),
 // clicking a question plays its moment, and an answer box. Who may answer,
 // edit or delete is decided by the server; the page offers the buttons
@@ -80,12 +79,8 @@ private:
     QLabel* recordingLabel;
     QPushButton* removeRecordingButton;
     QPushButton* changeRecordingButton;  // shows changeArea when a recording is attached
-    QWidget* changeArea;                 // setup, Find recording and paste a link
+    QWidget* changeArea;                 // paste a link
     bool changingRecording = false;
-    QGroupBox* setupBox;  // shown while the course has no Panopto folder
-    QLineEdit* lectureLinkEdit;
-    QLabel* folderLabel;
-    QPushButton* findButton;
     QLineEdit* urlEdit;
     QLineEdit* startsAtEdit;
     QLabel* recordingError;

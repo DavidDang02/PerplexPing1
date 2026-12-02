@@ -4,7 +4,6 @@
 
 #include <QJsonArray>
 
-#include "panoptoclient.h"
 #include "protocol.h"
 #include "recording.h"
 #include "serverclient.h"
@@ -22,16 +21,15 @@ bool isGuarded(const QString& type) {
         Request::kJoinCourse,    Request::kStartSession,  Request::kJoinSession,
         Request::kEndSession,    Request::kPublishSession, Request::kAddLost,
         Request::kAddQuestion,   Request::kAddAnswer,     Request::kDeleteAccount,
-        Request::kDeleteCourse,  Request::kCheckRecording, Request::kLinkPanoptoFolder,
-        Request::kAttachRecording,
+        Request::kDeleteCourse,  Request::kAttachRecording,
     };
     return guarded.count(type) > 0;
 }
 
 }  // namespace
 
-AppController::AppController(ServerClient* client, PanoptoClient* panopto, QObject* parent)
-    : QObject(parent), client(client), panopto(panopto) {
+AppController::AppController(ServerClient* client, QObject* parent)
+    : QObject(parent), client(client) {
     connect(client, &ServerClient::pushReceived, this, &AppController::onPush);
     connect(client, &ServerClient::connectionChanged, this, &AppController::onConnectionChanged);
     connected = client->isConnected();
@@ -77,14 +75,6 @@ std::vector<Timeline::Bucket> AppController::getTimeline() const {
 
 CourseRole AppController::getRole() const {
     return course ? course->course.getRole() : CourseRole::None;
-}
-
-QString AppController::getPanoptoFolderName() const {
-    if (!course || !course->course.hasPanoptoFolder()) {
-        return {};
-    }
-    const auto found = folderNames.find(course->course.getId());
-    return found == folderNames.end() ? QString() : found->second;
 }
 
 bool AppController::isOpen(int sessionId) const {
@@ -867,7 +857,7 @@ void AppController::attachRecording(const QString& url, const QString& startsAt)
     const int sessionId = session->getId();
     request(Request::kAttachRecording,
         {{Field::kSessionId, sessionId}, {Field::kUrl, url},
-         {Field::kOffsetSeconds, offset}, {Field::kSource, toText(RecordingSource::Manual)}},
+         {Field::kOffsetSeconds, offset}},
         [this, sessionId](const QJsonObject& data) {
             if (isOpen(sessionId)) {
                 setSessionFromJson(data);
@@ -888,91 +878,6 @@ void AppController::removeRecording() {
         }
         emit notice(Notice::RecordingRemoved);
         emit stateChanged();
-    });
-}
-
-void AppController::linkPanoptoFolder(const QString& lectureLink) {
-    if (!course) {
-        return;
-    }
-    if (!panopto) {
-        emit requestFailed(Request::kLinkPanoptoFolder, Error::PanoptoNotConfigured);
-        return;
-    }
-    const int courseId = course->course.getId();
-    auto findAndLink = [this, courseId, lectureLink] {
-        panopto->findFolderOfLink(lectureLink, [this, courseId](Error error, const QString& folderId,
-                                                                 const QString& folderName) {
-            if (error != Error::None) {
-                emit requestFailed(Request::kLinkPanoptoFolder, error);
-                return;
-            }
-            request(Request::kLinkPanoptoFolder, {{Field::kCourseId, courseId}, {Field::kFolderId, folderId}},
-                [this, courseId, folderName](const QJsonObject&) {
-                    folderNames[courseId] = folderName;
-                    emit notice(Notice::PanoptoLinked);
-                    refreshCourse();
-                });
-        });
-    };
-    if (panopto->isSignedIn()) {
-        findAndLink();
-        return;
-    }
-    panopto->signIn([this, findAndLink](Error error) {
-        if (error != Error::None) {
-            emit requestFailed(Request::kLinkPanoptoFolder, error);
-            return;
-        }
-        findAndLink();
-    });
-}
-
-void AppController::findRecording() {
-    if (!session || !course) {
-        return;
-    }
-    if (!panopto) {
-        emit requestFailed(Request::kCheckRecording, Error::PanoptoNotConfigured);
-        return;
-    }
-    const QString folderId = QString::fromStdString(course->course.getPanoptoFolderId());
-    if (folderId.isEmpty()) {
-        emit requestFailed(Request::kCheckRecording, Error::PanoptoFolderNotLinked);
-        return;
-    }
-    const int sessionId = session->getId();
-    auto listAndMatch = [this, folderId, sessionId] {
-        panopto->listRecordings(folderId, [this, sessionId](Error error,
-                                                            const std::vector<RecordingCandidate>& found) {
-            if (error != Error::None) {
-                emit requestFailed(Request::kCheckRecording, error);
-                return;
-            }
-            // Newest first; the server takes at most kMaxCandidates.
-            std::vector<RecordingCandidate> candidates(found.begin(),
-                found.begin() + std::min<size_t>(found.size(), kMaxCandidates));
-            request(Request::kCheckRecording,
-                {{Field::kSessionId, sessionId}, {Field::kCandidates, toJson(candidates)}},
-                [this, sessionId](const QJsonObject& data) {
-                    if (session && session->getId() == sessionId) {
-                        setSessionFromJson(data);
-                    }
-                    emit notice(Notice::RecordingAttached);
-                    emit stateChanged();
-                });
-        });
-    };
-    if (panopto->isSignedIn()) {
-        listAndMatch();
-        return;
-    }
-    panopto->signIn([this, listAndMatch](Error error) {
-        if (error != Error::None) {
-            emit requestFailed(Request::kCheckRecording, error);
-            return;
-        }
-        listAndMatch();
     });
 }
 

@@ -105,7 +105,6 @@ bool hasRequiredFields(const QString& type, const QJsonObject& request) {
         {Request::kCreateCourse, {{Field::kName, 's'}}},
         {Request::kJoinCourse, {{Field::kJoinCode, 's'}}},
         {Request::kGetCourse, {{Field::kCourseId, 'i'}}},
-        {Request::kLinkPanoptoFolder, {{Field::kCourseId, 'i'}, {Field::kFolderId, 's'}}},
         {Request::kStartSession, {{Field::kCourseId, 'i'}, {Field::kName, 's'}}},
         {Request::kJoinSession, {{Field::kJoinCode, 's'}}},
         {Request::kOpenSession, {{Field::kSessionId, 'i'}}},
@@ -120,7 +119,7 @@ bool hasRequiredFields(const QString& type, const QJsonObject& request) {
         {Request::kDeleteAnswer, {{Field::kAnswerId, 'i'}}},
     };
     static const QList<QPair<QString, char>> optional = {
-        {Field::kAnonymous, 'b'}, {Field::kQuestionsShared, 'b'}, {Field::kSource, 's'},
+        {Field::kAnonymous, 'b'}, {Field::kQuestionsShared, 'b'},
         {Field::kRequiresCode, 'b'},  // startSession
         {Field::kCourseId, 'i'},      // joinSession: the code must be this course's
     };
@@ -637,22 +636,6 @@ void PerplexServer::registerHandlers() {
             reply[Protocol::Field::kData] = Protocol::toJson(res.value);
         });
 
-    // The educator links the course's Panopto folder once, so later
-    // "Find recording" presses know where to look.
-    handlers_.insert(Protocol::Request::kLinkPanoptoFolder,
-        [this](QWebSocket* client, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
-            Result<Course> res = state.model->linkPanoptoFolder(
-                request[Protocol::Field::kCourseId].toInt(),
-                request[Protocol::Field::kFolderId].toString().toStdString());
-            if (!res.isOk()) {
-                setFailure(reply, res.error);
-                return;
-            }
-            pushCourseChanged(client, res.value.getId());
-            reply[Protocol::Field::kOk] = true;
-            reply[Protocol::Field::kData] = Protocol::toJson(res.value);
-        });
-
     handlers_.insert(Protocol::Request::kDeleteCourse,
         [this](QWebSocket* client, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
             if (!Protocol::hasFields(request, {{Protocol::Field::kCourseId, 'i'}})) {
@@ -812,7 +795,7 @@ void PerplexServer::registerHandlers() {
                 });
         });
 
-    // ---- Recording: attach, remove, auto-match (R1-R3, R6) ----
+    // ---- Recording: attach, remove (R1-R3) ----
 
     handlers_.insert(Protocol::Request::kAttachRecording,
         [](QWebSocket*, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
@@ -822,14 +805,10 @@ void PerplexServer::registerHandlers() {
                 setFailure(reply, Error::BadRequest);
                 return;
             }
-            // "source" is optional: a pasted link is "manual".
-            const RecordingSource source = Protocol::sourceFromText(
-                request[Protocol::Field::kSource].toString());
             Result<Session> res = state.model->attachRecording(
                 request[Protocol::Field::kSessionId].toInt(),
                 request[Protocol::Field::kUrl].toString().toStdString(),
-                request[Protocol::Field::kOffsetSeconds].toInteger(),
-                source);
+                request[Protocol::Field::kOffsetSeconds].toInteger());
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;
@@ -846,31 +825,6 @@ void PerplexServer::registerHandlers() {
             }
             Result<Session> res = state.model->removeRecording(
                 request[Protocol::Field::kSessionId].toInt());
-            if (!res.isOk()) {
-                setFailure(reply, res.error);
-                return;
-            }
-            reply[Protocol::Field::kOk] = true;
-            reply[Protocol::Field::kData] = Protocol::toDetailsJson(res.value);
-        });
-
-    // The app asks Panopto for the course folder's recordings and sends them
-    // here; AppModel picks the one that overlaps the session.
-    handlers_.insert(Protocol::Request::kCheckRecording,
-        [](QWebSocket*, ClientState& state, const QJsonObject& request, QJsonObject& reply) {
-            if (!Protocol::hasFields(request, {{Protocol::Field::kSessionId, 'i'}}) ||
-                !request[Protocol::Field::kCandidates].isArray()) {
-                setFailure(reply, Error::BadRequest);
-                return;
-            }
-            const QJsonArray candidates = request[Protocol::Field::kCandidates].toArray();
-            if (candidates.size() > Protocol::kMaxCandidates) {
-                setFailure(reply, Error::BadRequest);
-                return;
-            }
-            Result<Session> res = state.model->matchRecording(
-                request[Protocol::Field::kSessionId].toInt(),
-                Protocol::candidatesFromJson(candidates));
             if (!res.isOk()) {
                 setFailure(reply, res.error);
                 return;

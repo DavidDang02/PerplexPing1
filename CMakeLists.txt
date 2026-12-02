@@ -45,14 +45,12 @@ set(SERVER_MODEL_SOURCES
     server/permissions.cpp
 )
 
-# The app: controller (ServerClient, AppController, Panopto) and view.
+# The app: controller (ServerClient, AppController) and view.
 # main.cpp is listed separately so the tests can link everything else.
 set(APP_SOURCES_NO_MAIN
     ${SHARED_SOURCES}
     client/serverclient.cpp
     client/appcontroller.cpp
-    client/panoptoclient.h
-    client/panoptooauthclient.cpp
     client/viewtext.cpp
     client/loginpage.cpp
     client/mainwindow.cpp
@@ -114,7 +112,6 @@ if(BUILD_TESTS)
         tests/test_main.cpp
         tests/test_viewtext.cpp
         tests/test_e2e.cpp
-        tests/test_panopto.cpp
         tests/test_widgets.cpp
         ${APP_SOURCES_NO_MAIN}
         server/database.cpp

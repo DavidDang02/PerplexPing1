@@ -203,34 +203,8 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     changeLayout->setContentsMargins(0, 0, 0, 0);
     recordingLayout->addWidget(changeArea);
 
-    // Setup card: link the course's Panopto folder once.
-    setupBox = new QGroupBox("Connect this course's Panopto folder (one time)", changeArea);
-    auto* setupLayout = new QVBoxLayout(setupBox);
-    auto* step1 = new QLabel("1. Sign in to Panopto: this opens by itself when you press Link.", setupBox);
-    step1->setWordWrap(true);
-    setupLayout->addWidget(step1);
-    auto* step2 = new QLabel("2. Paste any lecture link from this course's Panopto:", setupBox);
-    step2->setWordWrap(true);
-    setupLayout->addWidget(step2);
-    auto* linkRow = new QHBoxLayout;
-    lectureLinkEdit = new QLineEdit(setupBox);
-    lectureLinkEdit->setPlaceholderText("https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=…");
-    auto* linkButton = new QPushButton("Link", setupBox);
-    linkRow->addWidget(lectureLinkEdit);
-    linkRow->addWidget(linkButton);
-    setupLayout->addLayout(linkRow);
-    changeLayout->addWidget(setupBox);
-
-    auto* findRow = new QHBoxLayout;
-    folderLabel = new QLabel(changeArea);
-    folderLabel->setWordWrap(true);
-    findButton = new QPushButton("Find Recording", changeArea);
-    findRow->addWidget(folderLabel, 1);
-    findRow->addWidget(findButton);
-    changeLayout->addLayout(findRow);
-
-    // Fallback: paste the link and where the session starts in it.
-    auto* manualLabel = new QLabel("Or paste the recording link yourself:", changeArea);
+    // Paste the link and where the session starts in it.
+    auto* manualLabel = new QLabel("Paste this lecture's recording link:", changeArea);
     changeLayout->addWidget(manualLabel);
     auto* manualForm = new QFormLayout;
     manualForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // full width, hints not cut
@@ -388,14 +362,6 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
         }
     });
 
-    connect(linkButton, &QPushButton::clicked, this, [this] {
-        clearError(recordingError);
-        this->controller->linkPanoptoFolder(lectureLinkEdit->text());
-    });
-    connect(findButton, &QPushButton::clicked, this, [this] {
-        clearError(recordingError);
-        this->controller->findRecording();
-    });
     connect(attachButton, &QPushButton::clicked, this, [this] {
         clearError(recordingError);
         this->controller->attachRecording(urlEdit->text(), startsAtEdit->text());
@@ -460,7 +426,6 @@ void SessionViewerPage::refresh() {
         answerEdit->clear();
         urlEdit->clear();
         startsAtEdit->clear();
-        lectureLinkEdit->clear();
         changingRecording = false;
         clearErrors();
         player->clear(QString());  // stop the last session's video; the text is set below
@@ -528,15 +493,6 @@ void SessionViewerPage::refreshRecordingCard(const Session& session, bool educat
     removeRecordingButton->setVisible(recording != nullptr);
     changeRecordingButton->setVisible(recording != nullptr && !changingRecording);
     changeArea->setVisible(recording == nullptr || changingRecording);
-
-    const auto& detail = controller->getOpenCourse();
-    const bool hasFolder = detail && detail->course.hasPanoptoFolder();
-    setupBox->setVisible(!hasFolder);
-    findButton->setVisible(hasFolder);
-    const QString folderName = controller->getPanoptoFolderName();
-    folderLabel->setVisible(hasFolder);
-    folderLabel->setText(folderName.isEmpty() ? QString("Panopto folder linked.")
-                                              : "Panopto folder: " + folderName);
 }
 
 void SessionViewerPage::refreshQuestions(const Session& session, bool educator) {
@@ -730,8 +686,7 @@ void SessionViewerPage::deleteQuestion() {
 bool SessionViewerPage::showError(const QString& request, Error error) {
     if (request == Request::kPublishSession) {
         setError(publishError, error);
-    } else if (request == Request::kAttachRecording || request == Request::kRemoveRecording ||
-               request == Request::kCheckRecording || request == Request::kLinkPanoptoFolder) {
+    } else if (request == Request::kAttachRecording || request == Request::kRemoveRecording) {
         setError(recordingError, error);
     } else if (request == Request::kAddAnswer || request == Request::kEditAnswer ||
                request == Request::kDeleteAnswer || request == Request::kDeleteQuestion) {
@@ -764,10 +719,6 @@ void SessionViewerPage::onNotice(AppController::Notice notice) {
         case N::RecordingRemoved:
             clearError(recordingError);
             player->clear("No recording attached yet.");
-            break;
-        case N::PanoptoLinked:
-            lectureLinkEdit->clear();
-            clearError(recordingError);
             break;
         case N::SessionPublished:
             clearError(publishError);

@@ -51,8 +51,6 @@ inline constexpr quint16 kDefaultPort = 8081;  // same as server_main / main
 inline const QString kDefaultServer = QStringLiteral("ws://localhost:8081");
 // The server drops any message longer than this (bytes).
 inline constexpr int kMaxMessageBytes = 64 * 1024;
-// "checkRecording" carries at most this many candidates (newest first).
-inline constexpr int kMaxCandidates = 50;
 
 // ---- Requests: app -> server ----
 namespace Request {
@@ -69,7 +67,6 @@ inline const QString kJoinCourse = QStringLiteral("joinCourse");
 inline const QString kGetCourse = QStringLiteral("getCourse");
 inline const QString kUpdateCourse = QStringLiteral("updateCourse");
 inline const QString kDeleteCourse = QStringLiteral("deleteCourse");    // stretch
-inline const QString kLinkPanoptoFolder = QStringLiteral("linkPanoptoFolder");  // R6
 
 inline const QString kStartSession = QStringLiteral("startSession");
 inline const QString kJoinSession = QStringLiteral("joinSession");
@@ -92,7 +89,6 @@ inline const QString kDeleteAnswer = QStringLiteral("deleteAnswer");
 
 inline const QString kAttachRecording = QStringLiteral("attachRecording");
 inline const QString kRemoveRecording = QStringLiteral("removeRecording");
-inline const QString kCheckRecording = QStringLiteral("checkRecording");  // auto-match
 }  // namespace Request
 
 // ---- Replies and broadcasts: server -> app ----
@@ -170,8 +166,6 @@ inline const QString kCreatedTime = QStringLiteral("createdTime");
 inline const QString kStudentIds = QStringLiteral("studentIds");
 inline const QString kSessionIds = QStringLiteral("sessionIds");
 inline const QString kLiveSessionId = QStringLiteral("liveSessionId");
-inline const QString kPanoptoFolderId = QStringLiteral("panoptoFolderId");  // in a course, educator only
-inline const QString kFolderId = QStringLiteral("folderId");                // in "linkPanoptoFolder"
 
 inline const QString kSession = QStringLiteral("session");
 inline const QString kSessions = QStringLiteral("sessions");
@@ -214,8 +208,6 @@ inline const QString kByEducator = QStringLiteral("byEducator");
 inline const QString kRecording = QStringLiteral("recording");
 inline const QString kUrl = QStringLiteral("url");
 inline const QString kOffsetSeconds = QStringLiteral("offsetSeconds");
-inline const QString kSource = QStringLiteral("source");  // "manual" | "panopto"
-inline const QString kCandidates = QStringLiteral("candidates");  // in "checkRecording"
 inline const QString kDurationSeconds = QStringLiteral("durationSeconds");
 }  // namespace Field
 
@@ -241,8 +233,6 @@ QJsonObject toJson(const LostPing& ping);
 QJsonObject toJson(const SessionQuestion& question);
 QJsonObject toJson(const Answer& answer);
 QJsonObject toJson(const Recording& recording);
-QJsonObject toJson(const RecordingCandidate& candidate);
-QJsonArray toJson(const std::vector<RecordingCandidate>& candidates);
 QJsonArray toJson(const std::vector<Course>& courses);
 QJsonArray toJson(const std::vector<SessionSummary>& summaries);
 QJsonArray toJson(const std::vector<Participant>& participants);
@@ -259,7 +249,6 @@ LostPing lostPingFromJson(const QJsonObject& json);
 SessionQuestion questionFromJson(const QJsonObject& json);
 Answer answerFromJson(const QJsonObject& json);
 Recording recordingFromJson(const QJsonObject& json);
-std::vector<RecordingCandidate> candidatesFromJson(const QJsonArray& json);
 std::vector<Course> coursesFromJson(const QJsonArray& json);
 std::vector<SessionSummary> summariesFromJson(const QJsonArray& json);
 std::vector<Participant> participantsFromJson(const QJsonArray& json);
@@ -269,12 +258,10 @@ std::vector<CourseMember> membersFromJson(const QJsonArray& json);
 qint64 toMs(std::chrono::system_clock::time_point time);
 std::chrono::system_clock::time_point fromMs(qint64 ms);
 
-// "educator" / "student" / "" (None) and back; "manual" / "panopto";
-// "known" / "hidden" / "deleted". Unknown text gives None / Manual / Hidden.
+// "educator" / "student" / "" (None) and back;
+// "known" / "hidden" / "deleted". Unknown text gives None / Hidden.
 QString toText(CourseRole role);
 CourseRole roleFromText(const QString& text);
-QString toText(RecordingSource source);
-RecordingSource sourceFromText(const QString& text);
 QString toText(SessionStatus status);  // "live" / "inReview" / "published"; unknown -> Live
 SessionStatus statusFromText(const QString& text);
 QString toText(AuthorState state);

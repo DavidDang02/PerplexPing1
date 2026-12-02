@@ -11,7 +11,7 @@ Built on top of master (the M2 prototype). Keep the M2 tests passing.
 | Database | `schema.sql`, `Database` class, migration from the M2 file | `database.cpp`, `tests/test_database.cpp` |
 | Model | `User`, `Course`, `Session`, `LostPing`, `SessionQuestion`, `Answer`, `AppModel` (all the rules) | `*.cpp` for those, `tests/test_appmodel.cpp` |
 | Server | `PerplexServer`: owns the one SQLite file, one `AppModel` per connection, broadcasts changes | `perplexserver.h/.cpp`, `server_main.cpp` |
-| Controller | `ServerClient` (WebSocket in the app), `AppController` (page slot → request, reply/push → getters + signals), `PanoptoClient` / `PanoptoOAuthClient` | `client/*.h/.cpp`, `tests/test_e2e.cpp` |
+| Controller | `ServerClient` (WebSocket in the app), `AppController` (page slot → request, reply/push → getters + signals) | `client/*.h/.cpp`, `tests/test_e2e.cpp` |
 | View | `MainWindow`, the pages in section 7, `ViewText` | `client/` page files |
 
 Shared by everyone (in `server/`, compiled into both the app and the server; don't change without telling the team): `schema.sql`, `database.h`, `appmodel.h`, `protocol.h`, `error.h`, `validation.h`, and the data classes `user.h`, `course.h`, `session.h`, `lostping.h`, `sessionquestion.h`, `answer.h`, `recording.h`.
@@ -48,7 +48,7 @@ Sessions: `live → in_review → published` (every rule, numbered, is in REQUIR
 - An educator starts a session in their course. It gets a 6-digit session code. One live session per course. The educator may mark it **requires code** at start (S13): while it is live, a student must type the code to open it (`SessionCodeRequired` otherwise).
 - **Live:** students press Lost and ask questions. A student sees only their own items and can edit or delete them. The educator's live view is read-only (counts and participants). Nobody answers during the session.
 - **End:** everything locks for students. Session moves to `in_review`. Students see a placeholder row for it.
-- **In review (educator only):** attach the recording (paste a link, or auto-match from Panopto), answer questions, remove questions, then Publish.
+- **In review (educator only):** attach the recording (paste its link and where the session starts in it), answer questions, remove questions, then Publish.
 - **Published:** students see the timeline and answers. Questions shown follow the course's "questions shared" toggle.
 - A session that is never published is fine. No un-publish.
 - Answers: many per question, educator answers sort first. Students can answer after publish.
@@ -63,9 +63,9 @@ Tables (full SQL in `server/schema.sql`, `PRAGMA user_version = 2`):
 | Table | Key columns |
 |---|---|
 | Users | user_id, user_name (unique, nocase), user_email (unique), password_hash, password_salt, password_iterations, created_time |
-| Courses | course_id, course_name, course_join_code (unique), is_anonymous, questions_shared, educator_id → Users, panopto_folder_id, created_time |
+| Courses | course_id, course_name, course_join_code (unique), is_anonymous, questions_shared, educator_id → Users, created_time |
 | CourseMembers (students only) | (course_id, user_id), joined_time |
-| Sessions | session_id, course_id, host_id, session_name, join_code, requires_code, status, start_date, end_date, published_at, recording_url, recording_offset, recording_source |
+| Sessions | session_id, course_id, host_id, session_name, join_code, requires_code, status, start_date, end_date, published_at, recording_url, recording_offset |
 | SessionLostPings | ping_id, session_id, user_id, ping_time |
 | SessionQuestions | question_id, session_id, user_id, question_time, question_text, edited_time |
 | Answers | answer_id, question_id, user_id, answer_text, answer_time, edited_time |
@@ -140,8 +140,7 @@ The app matches a reply to its request by `id` (or by `type` if it sends one req
 | addLost, deleteLost | ping / `{pingId}` | `lostAdded` / `lostDeleted`, only to whoever may see it (educator gets every ping) |
 | addQuestion, editQuestion, deleteQuestion | question / question / `{questionId}` | `questionAdded` / `questionUpdated` / `questionDeleted`, only to whoever may see it |
 | addAnswer, editAnswer, deleteAnswer | the whole question with its answers | `answerAdded` / `answerUpdated` / `answerDeleted` (whole question); addAnswer also `questionAnswered` `{courseId, sessionId, questionId, name, text}` to the asker's apps (not when they answered it themselves, not in review) |
-| attachRecording, removeRecording, checkRecording | details (with recording) | – |
-| linkPanoptoFolder | course | `courseChanged` |
+| attachRecording, removeRecording | details (with recording) | – |
 
 On connect the server sends `hello` with the protocol version.
 
@@ -168,14 +167,13 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 |---|---|---|
 | `Login` (done: `LoginPage`) | – | `logIn(name, pw)`, `registerUser(name, pw, email)` |
 | `Courses` (My Courses) | `getUser()`, `getCourses()` (each `Course`: name, `getRole()`, code if educator) | `openCourse(id)`, `createCourse(name, anonymous, shared)`, `joinCourse(code)`, `logOut()`, account: `changePassword(old, new)`, `updateEmail(email)`, `deleteAccount(pw)` |
-| `Course` | `getOpenCourse()` (course + its toggles, code, `hasPanoptoFolder()`, members), `getVisibleSessions()` (rows: `ViewText::formatSessionRow`), `getRole()`, `knowsSessionCode(id)` (ask for the code only when the live session requires it and it isn't known) | `goHome()`, `openSession(id)`, `joinSession(code)` (sends this course's id), `setSessionSearch(text)`; educator: `startSession(name, requiresCode)`, `renameSession(id, name)`, `deleteSession(id)` |
+| `Course` | `getOpenCourse()` (course + its toggles, code, members), `getVisibleSessions()` (rows: `ViewText::formatSessionRow`), `getRole()`, `knowsSessionCode(id)` (ask for the code only when the live session requires it and it isn't known) | `goHome()`, `openSession(id)`, `joinSession(code)` (sends this course's id), `setSessionSearch(text)`; educator: `startSession(name, requiresCode)`, `renameSession(id, name)`, `deleteSession(id)` |
 | `StudentLive` | `getOpenSession()` (status line: `ViewText::formatLiveStatus`; only your own pings and questions) | `pressLost()`, `askQuestion(text)`, `editQuestion(id, text)`, `deleteQuestion(id)`, `deleteLost(id)`, `leaveSession()` |
 | `EducatorLive` | `getOpenSession()` (code to click-copy, counts: `ViewText::formatLiveCounts`, start time for the ticking timer), `getTimeline()` so far (with the legend), `getParticipants()` (+ `participantsChanged()`) | `endSession()`, `leaveSession()` |
-| `SessionViewer` (review for the educator, published for everyone) | `getOpenSession()`, `getTimeline()` + `Timeline::getPeakIndex(...)` (bars, with `TimelineWidget::makeLegend` by the heading), `getVisibleQuestions()` (each with its answers; authors via `ViewText::formatAuthor`), `getRole()` | `jumpTo(seconds)` (timeline or question click), `setQuestionSearch(text, unansweredOnly)`, `addAnswer(qid, text)`, `editAnswer(id, text)`, `deleteAnswer(id)`, `leaveSession()`; educator: `deleteQuestion(id)`, `publishSession()`, `attachRecording(url, startsAt)`, `removeRecording()`, `linkPanoptoFolder(lectureLink)` (setup card, when `!hasPanoptoFolder()`), `findRecording()` |
+| `SessionViewer` (review for the educator, published for everyone) | `getOpenSession()`, `getTimeline()` + `Timeline::getPeakIndex(...)` (bars, with `TimelineWidget::makeLegend` by the heading), `getVisibleQuestions()` (each with its answers; authors via `ViewText::formatAuthor`), `getRole()` | `jumpTo(seconds)` (timeline or question click), `setQuestionSearch(text, unansweredOnly)`, `addAnswer(qid, text)`, `editAnswer(id, text)`, `deleteAnswer(id)`, `leaveSession()`; educator: `deleteQuestion(id)`, `publishSession()`, `attachRecording(url, startsAt)`, `removeRecording()` |
 
 **Video:** `playRecording(url)` means "play this Panopto link" (it already starts 10 s before the moment). The player is a `QWebEngineView` loading the full viewer page, as in the Nov 20 spike (`deliverables/Final/video-spike/`). Needs `Qt6::WebEngineWidgets`.
 
-**Setup card for Find recording** (educator, course has no folder yet): step 1 "Sign in to Panopto" happens by itself when they press step 2; step 2 is a box "Paste any lecture link from this course's Panopto" + **Link**, which calls `linkPanoptoFolder(link)`; on `notice(PanoptoLinked)` show the folder as linked. After that the review page just shows **Find recording**. Keep the paste-link + "Session starts at" boxes as the fallback.
 
 ## 8. Tests each layer writes (doctest)
 
@@ -188,7 +186,7 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 ## 9. Decisions made (Nov 10 – Nov 29)
 
 1. Anonymous hides students' names from other students only; the educator still sees them.
-2. Recordings: auto-match from the course's Panopto folder is the main flow; the educator links the folder once by pasting a lecture link; paste link + offset is the fallback. No timer: the educator presses Find recording.
+2. Recordings: the educator pastes the link and where the session starts in it. (Auto-match from Panopto was built, then removed on Dec 1 after usability testing: its setup confused educators.)
 3. Users edit and delete their own answers; the educator can also delete any answer (moderation).
 4. A session code also enrolls you in the course.
 5. You can't delete your account while you teach a course (TeachesCourse): delete the courses first, so no course is left without an educator. A deleted student's items stay and show "Deleted user".

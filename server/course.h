@@ -79,13 +79,6 @@ public:
     int getLiveSessionId() const;
     void setLiveSessionId(int sessionId);
 
-    // The Panopto folder that holds this course's lecture recordings (its
-    // id, a GUID), so "Find recording" knows where to look (R6). Empty until
-    // the educator links one.
-    const std::string& getPanoptoFolderId() const;
-    void setPanoptoFolderId(const std::string& folderId);
-    bool hasPanoptoFolder() const;
-
 private:
     int id = 0;
     std::string name;
@@ -99,7 +92,6 @@ private:
     std::vector<int> sessionIds;
     CourseRole role = CourseRole::None;
     int liveSessionId = 0;
-    std::string panoptoFolderId;
 };
 
 // Someone in a course: its educator or one of its students. Every member

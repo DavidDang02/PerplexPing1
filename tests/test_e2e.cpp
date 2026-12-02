@@ -24,7 +24,6 @@
 
 #include "appcontroller.h"
 #include "database.h"
-#include "panoptoclient.h"
 #include "passwordhasher.h"
 #include "perplexserver.h"
 #include "protocol.h"
@@ -50,38 +49,9 @@ void settle(int ms = 150) {
     waitFor([] { return false; }, ms);
 }
 
-// A Panopto that answers from memory: one folder, the recordings the test
-// puts in it. Counts sign-ins so a test can check one was asked for.
-class FakePanopto : public PanoptoClient {
-public:
-    bool signedIn = false;
-    bool refuseSignIn = false;
-    int signIns = 0;
-    QString folderId = QStringLiteral("1b2c3d4e-0000-4a5b-8c9d-0123456789ab");
-    std::vector<RecordingCandidate> recordings;
-
-    bool isSignedIn() const override { return signedIn; }
-    void signIn(DoneHandler done) override {
-        ++signIns;
-        signedIn = !refuseSignIn;
-        done(signedIn ? Error::None : Error::PanoptoSignInFailed);
-    }
-    void findFolderOfLink(const QString& link, FolderHandler done) override {
-        if (!link.contains(QStringLiteral("Viewer.aspx?id="))) {
-            done(Error::PanoptoLinkInvalid, {}, {});
-            return;
-        }
-        done(Error::None, folderId, QStringLiteral("CSCI 187"));
-    }
-    void listRecordings(const QString&, RecordingsHandler done) override {
-        done(Error::None, recordings);
-    }
-};
-
 // One running copy of the app, as one person.
 struct App {
     ServerClient client;
-    FakePanopto panopto;
     AppController controller;
     std::vector<Notice> notices;
     std::vector<std::pair<QString, Error>> failures;
@@ -90,7 +60,7 @@ struct App {
 
     explicit App(int port)
         : client(QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(port))),
-          controller(&client, &panopto) {
+          controller(&client) {
         QObject::connect(&controller, &AppController::notice,
                          [this](Notice n) { notices.push_back(n); });
         QObject::connect(&controller, &AppController::requestFailed,
@@ -438,45 +408,6 @@ TEST_CASE("E2E: search boxes filter sessions and questions without asking the se
     CHECK(prof->getVisibleSessions().empty());
     prof->setSessionSearch(QStringLiteral("recursion"));
     CHECK(prof->getVisibleSessions().size() == 1);
-}
-
-TEST_CASE("E2E: Find recording through Panopto, with the one-time folder link") {
-    Lecture l;
-    App& prof = *l.prof;
-    prof->endSession();
-    REQUIRE(waitFor([&] { return prof->getPage() == Page::SessionViewer; }));
-
-    // Before the folder is linked.
-    prof->findRecording();
-    CHECK(prof.failure(Request::kCheckRecording) == Error::PanoptoFolderNotLinked);
-
-    // Link it from a lecture link: signs in first.
-    prof->linkPanoptoFolder(QStringLiteral("not a link"));
-    CHECK(prof.failure(Request::kLinkPanoptoFolder) == Error::PanoptoLinkInvalid);
-    CHECK(prof.panopto.signIns == 1);
-    prof->linkPanoptoFolder(QStringLiteral("https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=f0bc"));
-    REQUIRE(waitFor([&] { return prof->getOpenCourse()->course.hasPanoptoFolder(); }));
-    CHECK(prof.got(Notice::PanoptoLinked));
-
-    // Panopto still processing: nothing overlaps yet.
-    prof->findRecording();
-    CHECK(waitFor([&] { return prof.failures.back().second == Error::RecordingNotReady; }));
-
-    // Now it's there: recording started 5 minutes before the session.
-    RecordingCandidate lecture;
-    lecture.viewerUrl = "https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=lec1";
-    lecture.name = "CSCI 187";
-    lecture.start = prof.open().getStartTime() - std::chrono::minutes(5);
-    lecture.durationSeconds = 70 * 60;
-    prof.panopto.recordings = {lecture};
-    prof->findRecording();
-    REQUIRE(waitFor([&] { return prof.open().getRecording() != nullptr; }));
-    CHECK(prof.open().getRecording()->getOffsetSeconds() == 300);
-    CHECK(prof.open().getRecording()->getSource() == RecordingSource::Panopto);
-    CHECK(prof.panopto.signIns == 1);  // stayed signed in
-
-    // A student never gets the course's folder id.
-    CHECK_FALSE((*l.ana)->getOpenCourse()->course.hasPanoptoFolder());
 }
 
 TEST_CASE("E2E: the server going away mid-lecture, then coming back") {

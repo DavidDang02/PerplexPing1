@@ -89,8 +89,7 @@ TEST_CASE("Protocol: a full published session round trips with items, authors an
     session.publish(at(5000000));
     session.setCourseId(3);
     session.setName("Lecture 1");
-    session.setRecording(Recording("https://x.panopto.com/Viewer.aspx?id=a", -30,
-                                   RecordingSource::Panopto));
+    session.setRecording(Recording("https://x.panopto.com/Viewer.aspx?id=a", -30));
 
     LostPing mine(at(1500000));
     mine.setId(20);
@@ -126,7 +125,6 @@ TEST_CASE("Protocol: a full published session round trips with items, authors an
     CHECK(back.getPublishedTime() == at(5000000));
     REQUIRE(back.getRecording() != nullptr);
     CHECK(back.getRecording()->getOffsetSeconds() == -30);
-    CHECK(back.getRecording()->getSource() == RecordingSource::Panopto);
 
     REQUIRE(back.getLostPings().size() == 2);
     CHECK(back.getLostPings()[0].getAuthorName() == "ana");
@@ -157,23 +155,13 @@ TEST_CASE("Protocol: a live session has no end time and stays live") {
     CHECK(back.getJoinCode() == "123456");
 }
 
-TEST_CASE("Protocol: participants and recording candidates round trip") {
+TEST_CASE("Protocol: participants round trip") {
     const auto people = participantsFromJson(toJson(std::vector<Participant>{{4, "ana"}, {0, ""}}));
     REQUIRE(people.size() == 2);
     CHECK(people[0].userId == 4);
     CHECK(people[0].name == "ana");
     CHECK(people[1].userId == 0);
 
-    RecordingCandidate candidate;
-    candidate.viewerUrl = "https://x.panopto.com/Viewer.aspx?id=a";
-    candidate.name = "CSCI 187 Nov 25";
-    candidate.start = at(900000);
-    candidate.durationSeconds = 4200;
-    const auto candidates = candidatesFromJson(toJson(std::vector<RecordingCandidate>{candidate}));
-    REQUIRE(candidates.size() == 1);
-    CHECK(candidates[0].viewerUrl == candidate.viewerUrl);
-    CHECK(candidates[0].start == candidate.start);
-    CHECK(candidates[0].durationSeconds == 4200);
 }
 
 TEST_CASE("Protocol: junk decodes to zero values, never throws") {

@@ -39,9 +39,7 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 - In each course's settings menu, each person turns their own kinds on or off: students see **Session went live**, **Session published** and **Your questions answered**; the educator sees **Student joined the course**, **Student joined a live session** and **Question unanswered for 24 hours**. They are on by default and are kept on that device, per account and course.
 
 ### The recording (educator)
-- **One-time setup per course:** sign in to Panopto with SCU sign-in, paste any lecture link of the course; the app finds the course's Panopto folder and shows its name.
-- **Find recording:** after a lecture, one button finds that lecture's recording in the folder and lines it up automatically. Panopto posts recordings some time after class, so if it isn't there yet the app says so and the educator tries again later.
-- **Fallback:** paste the recording link and type where the session starts in the video (e.g. `4:30`).
+- After a lecture, paste the recording link (e.g. from Panopto) and type where the session starts in the video (e.g. `4:30`). No sign-in or setup in the app; the recording plays inside the app.
 
 ## Rules
 
@@ -70,7 +68,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | C5 | Someone not in a course can't see it or anything in it; they get the same answer as for something that doesn't exist | NoSuchCourse, NoSuchSession |
 | C6 | Only the course's educator changes it, runs its sessions, or deletes it | NotCourseEducator |
 | C7 | **Anonymous** (default off) hides each student's name from the other students; the educator still sees every name. **Questions shared** (default on) lets students see each other's questions once a session is published. Changes apply at once to every session. | – |
-| C8 | Only the educator sees the course code and the Panopto folder | – |
+| C8 | Only the educator sees the course code | – |
 | C9 | Every member sees the course's people list (educator first, then students by name) with names, in every course: Anonymous only covers what happens inside sessions (V3) | – |
 
 ### Sessions (S)
@@ -130,8 +128,6 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | R2 | Link: 1–2048 characters, no spaces, starts with `https://` or `http://` | RecordingUrlInvalid |
 | R3 | "Session starts at" is `m:ss`, `h:mm:ss` or seconds, may be negative, at most 24 h | RecordingOffsetInvalid |
 | R4 | A moment opens the video 10 seconds before it, never before 0:00 | – |
-| R6 | Find recording picks the folder's recording whose time overlaps the session; none yet → nothing changes, try again later. A match more than 24 h off is refused. SCU's Panopto quirks are handled: times are local, a missing length counts as 70 min. | RecordingNotReady, RecordingOffsetInvalid, PanoptoFolderNotLinked |
-| R7 | Panopto sign-in happens in the browser (the app never sees the password). The app uses no client secret, keeps the token in memory only, and never sends it to our server. | PanoptoSignInFailed, PanoptoNotConfigured |
 
 ### Network (N)
 | # | Rule | Error |
@@ -157,6 +153,6 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 - Several educators or TAs per course.
 - Email confirmation and password reset.
 - Changing a username.
-- Automatic recording matching without the educator pressing Find recording.
+- Finding the recording automatically (tried with the Panopto API, removed Dec 1 after usability testing: setup was confusing and needed an API client per school).
 - Turning **Requires code** on or off during a live session; checking the code again on each Lost press or question (today it is checked when the session is opened).
 - Notification settings that follow the account to other devices.

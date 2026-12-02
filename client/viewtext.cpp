@@ -226,8 +226,6 @@ QString formatRecording(const Recording& recording) {
   QString text = offset >= 0
                      ? "Session starts at " + formatOffset(offset) + " in the video"
                      : "Session starts " + formatOffset(-offset) + " before the video";
-  text += recording.getSource() == RecordingSource::Panopto ? "  ·  matched from Panopto"
-                                                            : "  ·  pasted link";
   return text;
 }
 
@@ -307,7 +305,6 @@ QString getNoticeText(AppController::Notice notice) {
     case N::AnswerDeleted:    return "Answer deleted.";
     case N::RecordingAttached: return "Recording attached. Click the timeline to jump to that moment.";
     case N::RecordingRemoved: return "Recording removed.";
-    case N::PanoptoLinked:    return "Panopto folder linked. Use Find recording after each class.";
     case N::PasswordChanged:  return "Password changed.";
     case N::EmailUpdated:     return "Email updated.";
     case N::AccountDeleted:   return "Your account was deleted.";
@@ -386,15 +383,6 @@ QString getErrorText(Error error) {
     // ---- Recording ----
     case Error::RecordingUrlInvalid: return "Paste a full http(s) link to the recording.";
     case Error::RecordingOffsetInvalid: return "Type where the session starts in the video as m:ss or h:mm:ss (e.g. 4:30), within 24 hours.";
-    case Error::RecordingNotReady: return "No recording found for this session yet. Panopto may still be processing it. Try again later, or paste the link.";
-    case Error::PanoptoFolderInvalid: return "That isn't a Panopto folder.";
-    case Error::PanoptoNotConfigured: return "Panopto isn't set up in this copy of the app. Paste the recording link instead.";
-    case Error::PanoptoSignInFailed: return "Panopto sign-in didn't finish. Try again.";
-    case Error::PanoptoLinkInvalid: return "Paste a link to one of this course's lectures in Panopto (it has Viewer.aspx?id= in it).";
-    case Error::PanoptoUnreachable: return "Couldn't reach Panopto. Check your connection and try again.";
-    case Error::PanoptoFolderNotLinked: return "Link this course's Panopto folder first.";
-    case Error::PanoptoPortBusy: return "Another program on this computer is using port 8080, which Panopto sign-in needs. Close it and try again.";
-    case Error::PanoptoNoAccess: return "Your Panopto account can't see that lecture or folder. Use a link from this course, or ask for access.";
     // ---- App ----
     case Error::ServerUnreachable: return "Can't reach the PerplexPing server. Reconnecting...";
   }

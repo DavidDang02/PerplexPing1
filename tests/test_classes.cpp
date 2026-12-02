@@ -153,7 +153,7 @@ TEST_CASE("Session::askQuestion refuses an empty or too-long question (I3)") {
 
 TEST_CASE("Error: every code survives the trip over the network, and codes are distinct") {
     std::set<std::string> seen;
-    for (int i = static_cast<int>(Error::None); i <= static_cast<int>(Error::PanoptoNoAccess); ++i) {
+    for (int i = static_cast<int>(Error::None); i <= static_cast<int>(Error::TeachesCourse); ++i) {
         const Error error = static_cast<Error>(i);
         const std::string code = getErrorCode(error);
         CAPTURE(code);

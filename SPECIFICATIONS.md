@@ -14,7 +14,7 @@ PerplexPing is two programs that talk over a WebSocket:
  │ Controller AppController                  │  JSON     │ AppModel   every rule (Permissions,       │
  │   │                 ▲                     │ ════════▶ │   │        Validation, Visibility)        │
  │ ServerClient (WebSocket)                  │ ◀════════ │ Database   SQLite, no rules               │
- │ PanoptoClient ──HTTPS──▶ SCU Panopto      │ reply/push│                                           │
+ │                                          │ reply/push│                                           │
  └──────────────────────────────────────────┘           └──────────────────────────────────────────┘
         shared by both: data classes, Protocol, Error, Validation, Filters (server/)
 ```
@@ -52,7 +52,7 @@ A failure takes the same path back: `{"ok":false,"code":"LostTooSoon"}` → `req
 
 ```
 server/    model, database, server, and the shared classes
-client/    the app: controller, ServerClient, Panopto, view
+client/    the app: controller, ServerClient, view
 tests/     doctest suites (see Tests)
 ```
 
@@ -61,11 +61,11 @@ tests/     doctest suites (see Tests)
 |---|---|
 | `error.h/.cpp` | `Error`: every reason a request can fail, and its network code ("QuestionTooLong"). `Result<T>`: a value or an error. |
 | `user.h/.cpp` | `User` (id, name, email; no educator flag), `AuthorState` (shown / hidden / deleted), `Participant`. |
-| `course.h/.cpp` | `Course` (name, code, toggles, educator, Panopto folder, the viewer's role), `CourseRole`, `CourseMember` (id, name, role), `CourseDetail` (a course with its session list and its members, educator first). |
+| `course.h/.cpp` | `Course` (name, code, toggles, educator, the viewer's role), `CourseRole`, `CourseMember` (id, name, role), `CourseDetail` (a course with its session list and its members, educator first). |
 | `session.h/.cpp` | `Session` (status, code, whether the code is required, times, recording, its Lost pings and questions in time order) and `SessionSummary` (one row of a course's list). Refuses new items after the end. |
 | `lostping.h/.cpp`, `sessionquestion.h/.cpp`, `answer.h/.cpp` | One press; one question with its answers; one answer. |
-| `recording.h/.cpp` | `Recording`: session seconds → video seconds, the link at a moment (10 s lead-in), `parseTime("4:30")`, and `findOverlapping` for auto-match. |
-| `validation.h/.cpp` | Every limit and format check (U1, U3, U6, C2, S2, I3, A3, R2, R3, R6). |
+| `recording.h/.cpp` | `Recording`: session seconds → video seconds, the link at a moment (10 s lead-in), `parseTime("4:30")`, and the in-app (embed) form of a Panopto link. |
+| `validation.h/.cpp` | Every limit and format check (U1, U3, U6, C2, S2, I3, A3, R2, R3). |
 | `protocol.h/.cpp` | Message names and fields, and model ⇄ JSON for every class. A session has a full form (with items) and a details-only form. |
 | `filters.h/.cpp` | `Filters` (search sessions and questions: every word, any case, answers included) and `Timeline` (one-minute buckets, the peak minute). |
 
@@ -85,8 +85,6 @@ tests/     doctest suites (see Tests)
 |---|---|
 | `serverclient.h/.cpp` | `ServerClient`: the one WebSocket. `send(type, fields, onReply)` never blocks; the reply handler runs exactly once (a `ServerUnreachable` reply if there's no connection, it drops, or 10 s pass). Reconnects every 2 s. |
 | `appcontroller.h/.cpp` | `AppController`: one slot per user action, one getter per thing a page shows, signals for page changes, redraws, errors, notices and video jumps. Applies pushes, logs back in after a reconnect, filters by the search boxes. Remembers session codes typed this login (S13) and keeps each user's per-course notification settings (in `QSettings` when given one, else in memory), dropping the bell notifications they turned off. |
-| `panoptoclient.h` | `PanoptoClient`: what the controller needs from Panopto (sign in, folder of a lecture link, a folder's recordings). An interface, so tests use a fake. |
-| `panoptooauthclient.h/.cpp` | `PanoptoOAuthClient`: the real one. OAuth 2 implicit flow in the browser (a "JavaScript Web Application" API client), a tiny local server catches the redirect, no client secret, token in memory only until `expires_in`. Reads `PANOPTO_HOST` and `PANOPTO_CLIENT_ID` from the environment or `.env`. |
 | `viewtext.h/.cpp` | `ViewText`: every sentence the pages show (times, durations, offsets, status, roles, authors, notices, one sentence per error). |
 | `mainwindow.h/.cpp` | `MainWindow`: switches pages on `pageChanged`, shows the "Can't reach the server" banner and the notice line, and the full-window "Your educator has ended the session" message with a Continue button (on `notice(SessionEndedByEducator)`). |
 | `loginpage.h/.cpp` | `LoginPage`: username, password, email; Log In and Create Account. |
@@ -96,7 +94,7 @@ tests/     doctest suites (see Tests)
 | `educatorlivepage.h/.cpp` | `EducatorLivePage`: the session code (click to copy), counts, timeline so far, students connected (left half), a ticking timer and End Session (right half). |
 | `timelinewidget.h/.cpp` | `TimelineWidget`: the timeline bars (Lost red, questions blue, peak outlined), and `makeLegend` for the colour key next to each timeline heading. |
 | `icons.h/.cpp` | Drawn icons, e.g. the join icon on Join Course and Join. |
-| `main.cpp` | `app --host --port`: builds ServerClient, PanoptoOAuthClient (if set up), AppController (with a `QSettings` for notification settings) and MainWindow. |
+| `main.cpp` | `app --host --port`: builds ServerClient, AppController (with a `QSettings` for notification settings) and MainWindow. |
 
 ## Database
 
@@ -105,27 +103,25 @@ tests/     doctest suites (see Tests)
 | Table | Key columns |
 |---|---|
 | Users | user_id, user_name (unique, nocase), user_email (unique, nocase), password_hash, password_salt, password_iterations, created_time |
-| Courses | course_id, course_name, course_join_code (unique), is_anonymous, questions_shared, educator_id → Users, panopto_folder_id, created_time |
+| Courses | course_id, course_name, course_join_code (unique), is_anonymous, questions_shared, educator_id → Users, created_time |
 | CourseMembers (students) | (course_id, user_id), joined_time |
-| Sessions | session_id, course_id, host_id, session_name, join_code, requires_code, status, start_date, end_date, published_at, recording_url, recording_offset, recording_source |
+| Sessions | session_id, course_id, host_id, session_name, join_code, requires_code, status, start_date, end_date, published_at, recording_url, recording_offset |
 | SessionLostPings | ping_id, session_id, user_id, ping_time |
 | SessionQuestions | question_id, session_id, user_id, question_time, question_text, edited_time |
 | Answers | answer_id, question_id, user_id, answer_text, answer_time, edited_time |
 
-`requires_code` (0/1, default 0) and `panopto_folder_id` are added to an older v2 file when it is opened.
+`requires_code` (0/1, default 0) is added to an older v2 file when it is opened. Files from before Dec 1 still have `Courses.panopto_folder_id` and `Sessions.recording_source` (auto-match, removed); they are ignored, except that `recording_source` is set to 'manual' with each recording so those files' CHECK still holds.
 
 User 1:N Courses (as educator). User M:N Courses (as student, through CourseMembers). Course 1:N Sessions. Session 1:N SessionLostPings and 1:N SessionQuestions. SessionQuestion 1:N Answers. Deleting a course or session deletes everything under it; deleting a user keeps their items with no author ("Deleted user").
 
 Times are stored as UTC ISO 8601 text to the second.
 
-## Panopto (external system)
+## Recordings (Panopto)
 
-The recording side runs **in the app**, with the educator's own SCU sign-in, so the server never holds Panopto credentials or tokens (R7).
+The educator pastes the lecture's recording link and where the session starts in it (`AppController::attachRecording`; rules R1-R3). The app holds no Panopto credentials or API keys, and the server only stores the link and offset.
 
-1. **Sign in** (`PanoptoOAuthClient::signIn`): opens SCU's Panopto sign-in page in the browser asking for `response_type=token`; Panopto sends the token back after a `#` on `localhost:8080/callback`, the app's local catcher relays it, checks `state`, and keeps the token in memory until `expires_in` (no secret).
-2. **Link the folder** (`AppController::linkPanoptoFolder`): the educator pastes any lecture link of the course; `GET /Panopto/api/v1/sessions/{id}` gives its folder; the server saves the folder id on the course (`linkPanoptoFolder`). This works with a student-level Panopto account; folder search would need a creator account.
-3. **Find recording** (`AppController::findRecording`): `GET /Panopto/api/v1/folders/{id}/sessions` lists recordings; the app sends them to the server (`matchRecording`), which picks the one that overlaps the session (`Recording::findOverlapping`) and saves the link and offset. Nothing runs on a timer; if the recording isn't posted yet the educator gets `RecordingNotReady` and presses again later.
-4. **Play a moment** (`AppController::jumpTo`): emits `playRecording(link at that moment)`; the view loads it in its video player.
+1. **Play a moment** (`AppController::jumpTo`): emits `playRecording(link at that moment, 10 s early)`; the view's `VideoPlayer` plays it inside the app through Panopto's Embed API. Panopto's own sign-in opens in a small window the first time; its cookies are kept, so it is asked once.
+2. **Auto-match was removed (Dec 1).** An earlier version signed in to the Panopto API and matched recordings by time. Usability testing showed the setup confused educators, and it needed a Panopto API client per school, so pasting the link is the only way now.
 
 ## Tests
 
@@ -133,6 +129,6 @@ The recording side runs **in the app**, with the educator's own SCU sign-in, so 
 
 | Program | What it covers |
 |---|---|
-| `db_tests` | Every Database method on a fresh in-memory database per test; foreign-key cascades; adding missing columns (`requires_code`, `panopto_folder_id`) to an older file; refusing an M2 file. |
+| `db_tests` | Every Database method on a fresh in-memory database per test; foreign-key cascades; adding the missing `requires_code` column to an older file; saving recordings in a file from before Dec 1; refusing an M2 file. |
 | `server_tests` | Validation limits, every data class and its JSON, Permissions/Visibility, every AppModel rule by id, the time maths, search and timeline, and the real server over sockets with several fake apps (live pushes, redaction per recipient, logout everywhere). |
-| `app_tests` | ViewText (a sentence for every error and notice), the Panopto client's offline parts, and **end-to-end flows**: the real AppController + ServerClient against a real server, with an educator and two students (whole lecture to published timeline and video jump, double press, bad input, edit/delete, laptop + phone in sync, deletions moving everyone, anonymity, search, Find recording with a fake Panopto, server down and back, account deleted on another device, the people list (named even in an anonymous course), code-required sessions, question-answered and session-published notifications and their on/off settings). `server_tests` also cover the session-went-live and unanswered-for-24-hours pushes. |
+| `app_tests` | ViewText (a sentence for every error and notice), and **end-to-end flows**: the real AppController + ServerClient against a real server, with an educator and two students (whole lecture to published timeline and video jump, double press, bad input, edit/delete, laptop + phone in sync, deletions moving everyone, anonymity, search, server down and back, account deleted on another device, the people list (named even in an anonymous course), code-required sessions, question-answered and session-published notifications and their on/off settings). `server_tests` also cover the session-went-live and unanswered-for-24-hours pushes. |

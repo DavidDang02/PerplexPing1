@@ -43,7 +43,6 @@
 #include "user.h"
 
 class ServerClient;
-class PanoptoClient;
 
 // One entry in the navigation bar's bell menu. Data only: the view words it
 // (ViewText::formatNotification). Kept in memory for this login only.
@@ -125,7 +124,6 @@ public:
         AnswerDeleted,
         RecordingAttached,
         RecordingRemoved,
-        PanoptoLinked,
         PasswordChanged,
         EmailUpdated,
         AccountDeleted,         // also when the account was deleted on another device
@@ -135,10 +133,8 @@ public:
     };
     Q_ENUM(Notice)
 
-    // `panopto` may be nullptr (then Find recording reports
-    // PanoptoNotConfigured). Neither is owned.
-    explicit AppController(ServerClient* client, PanoptoClient* panopto = nullptr,
-                           QObject* parent = nullptr);
+    // `client` is not owned.
+    explicit AppController(ServerClient* client, QObject* parent = nullptr);
 
     // ---- What the pages show (always the latest confirmed state) ----
     Page getPage() const;
@@ -161,9 +157,6 @@ public:
     const std::vector<Participant>& getParticipants() const;
     // The role in the open course (None if no course is open).
     CourseRole getRole() const;
-    // The name of the open course's Panopto folder, if it was linked from
-    // this app since it started ("" otherwise; the server keeps only the id).
-    QString getPanoptoFolderName() const;
     bool isBusy() const;  // a request this controller sent is still waiting
     // The bell menu, newest first (at most kMaxNotifications).
     const std::vector<AppNotification>& getNotifications() const;
@@ -241,13 +234,6 @@ public slots:
     // "4:30", "1:02:05" or "" for 0:00 (Recording::parseTime).
     void attachRecording(const QString& url, const QString& startsAt);
     void removeRecording();
-    // One-time setup: the educator signs in to Panopto (PanoptoClient) and
-    // pastes any lecture link of the course; the controller works out its
-    // folder and links it (linkPanoptoFolder).
-    void linkPanoptoFolder(const QString& lectureLink);
-    // "Find recording": asks Panopto for the linked folder's recordings and
-    // lets the server pick the one that overlaps the session.
-    void findRecording();
 
     // ---- Timeline ----
     // A click on the timeline at this many seconds into the session: emits
@@ -308,7 +294,6 @@ private:
                                const std::vector<Participant>& after);
 
     ServerClient* client;
-    PanoptoClient* panopto;
     Page page = Page::Login;
     bool connected = false;
     std::optional<User> user;
@@ -333,7 +318,6 @@ private:
     bool unansweredOnly = false;
     std::set<QString> inFlight;
     int navigation = 0;  // +1 on every move to another page or user
-    std::map<int, QString> folderNames;  // course id -> linked Panopto folder name
     // Kept in memory only (never on disk), to log back in silently after the
     // connection drops; cleared on log out.
     QString rememberedName;
