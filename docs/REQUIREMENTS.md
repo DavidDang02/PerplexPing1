@@ -8,7 +8,7 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 
 ### Accounts (everyone)
 - Create an account with a username, password and SCU email.
-- Log in, log out. Be logged in on a laptop and a phone at once; both stay in sync.
+- Log in, log out. Be logged in on two computers at once; both stay in sync.
 - Change the password (needs the current one), change the email.
 - Delete the account (needs the password). Every other device logged in as you is logged out.
 

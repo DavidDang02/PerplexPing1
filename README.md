@@ -52,7 +52,7 @@ cmake -B build && cmake --build build
 ```
 
 **Options.** Both programs default to `localhost` port 8081.
-- Server: `--port 8081 --db path/to/perplexping.db`, and `--host 0.0.0.0` so laptops and phones on the same network can join.
+- Server: `--port 8081 --db path/to/perplexping.db`, and `--host 0.0.0.0` so other computers on the same network can join.
 - App: `--host <server address> --port 8081`.
 
 If the app shows **Can't reach the server**, the server isn't running (or the host/port differ). The app keeps trying every 2 seconds and logs you back in by itself when it's back.
