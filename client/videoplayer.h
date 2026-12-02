@@ -58,6 +58,10 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    // Stops asking the page for the position while the player is off
+    // screen (another page is showing), and starts again when it is back.
+    void hideEvent(QHideEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     void load(const QUrl& url, bool autoplay);

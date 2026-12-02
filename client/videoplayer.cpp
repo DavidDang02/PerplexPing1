@@ -1,8 +1,11 @@
 #include "videoplayer.h"
 
 #include <algorithm>
+#include <memory>
 
 #include <QDesktopServices>
+#include <QHideEvent>
+#include <QShowEvent>
 #include <QLabel>
 #include <QResizeEvent>
 #include <QTimer>
@@ -280,17 +283,36 @@ void VideoPlayer::watchPopups(QWebEnginePage* page) {
 void VideoPlayer::openPopup(QWebEngineNewWindowRequest& request) {
     auto* popup = new QWebEngineView;  // its own window
     popup->setAttribute(Qt::WA_DeleteOnClose);
-    popup->setWindowTitle("Sign in to Panopto");
+    // Not every new window is a sign-in (e.g. "Open in Panopto"): the
+    // window takes the title of the page it shows.
+    popup->setWindowTitle("Panopto");
     popup->resize(560, 720);
     auto* page = new QWebEnginePage(sharedProfile(), popup);  // same cookies as the player
     popup->setPage(page);
     watchPopups(page);  // the school's sign-in may open one more
+    connect(page, &QWebEnginePage::titleChanged, popup, [popup](const QString& title) {
+        popup->setWindowTitle(title.isEmpty() ? QStringLiteral("Panopto") : title);
+    });
+    // Was this window a sign-in? Panopto's login page, or the school's
+    // single sign-on, says so in its address.
+    auto signedIn = std::make_shared<bool>(false);
+    connect(page, &QWebEnginePage::urlChanged, popup, [signedIn](const QUrl& url) {
+        static const QRegularExpression kSignIn("login|signin|sign-in|auth|sso|saml",
+                                                QRegularExpression::CaseInsensitiveOption);
+        if (kSignIn.match(url.toString()).hasMatch()) {
+            *signedIn = true;
+        }
+    });
     connect(page, &QWebEnginePage::windowCloseRequested, popup, &QWidget::close);
     // Gone before the shared profile is, if the app quits with it open.
     connect(qApp, &QCoreApplication::aboutToQuit, popup, [popup] { delete popup; });
-    // Signed in (or gave up): if the player still has no video, load it
-    // again so it picks up the new sign-in and plays.
-    connect(popup, &QObject::destroyed, this, [this] {
+    // After a sign-in, if the player still has no video, load it again so
+    // it picks up the new sign-in and plays (the click was "sign in and
+    // play"). Any other window closing leaves the player as it is.
+    connect(popup, &QObject::destroyed, this, [this, signedIn] {
+        if (!*signedIn) {
+            return;
+        }
         QTimer::singleShot(500, this, [this] {
             if (lastPosition < 0 && !lastUrl.isEmpty() && stack->currentWidget() == web) {
                 load(lastUrl, true);
@@ -377,6 +399,20 @@ void VideoPlayer::reportPosition(double videoSeconds) {
         lastPosition = videoSeconds;
         emit positionChanged(videoSeconds);
     }
+}
+
+void VideoPlayer::hideEvent(QHideEvent* event) {
+    positionTimer->stop();
+    QWidget::hideEvent(event);
+}
+
+void VideoPlayer::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+#ifdef PERPLEXPING_HAS_WEBENGINE
+    if (stack->currentWidget() == web) {  // a video is loaded
+        positionTimer->start();
+    }
+#endif
 }
 
 void VideoPlayer::clear(const QString& text) {
