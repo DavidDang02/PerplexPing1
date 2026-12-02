@@ -188,6 +188,11 @@ public:
     // The course's educator (if their account still exists), then its
     // students by name (ignoring case).
     Result<std::vector<CourseMember>> listCourseMembers(int courseId);
+    // Questions with no answers in the courses this user teaches, asked in
+    // [askedFrom, askedTo], oldest first.
+    Result<std::vector<UnansweredQuestion>> listUnansweredQuestions(int educatorId,
+                                                                   Clock::time_point askedFrom,
+                                                                   Clock::time_point askedTo);
 
     // Sets end_date and status 'in_review'. False if there is no such
     // session or it is not live.

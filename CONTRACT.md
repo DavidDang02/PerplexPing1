@@ -126,12 +126,12 @@ The app matches a reply to its request by `id` (or by `type` if it sends one req
 
 | Request | `data` in the reply | Push to others |
 |---|---|---|
-| register, login | user | – |
+| register, login | user | `questionUnanswered` (below) |
 | logout | – | – |
 | changePassword, updateEmail, deleteAccount | – / user / – | deleteAccount: `loggedOut` to the user's other apps |
 | listCourses, getCourse | `{courses}` / course + `sessions` (summaries) + `members` (`[{userId, name, role}]`, educator first, never redacted) | – |
 | createCourse, joinCourse, updateCourse, deleteCourse | course / course / course / `{courseId}` | `courseChanged` / `courseDeleted` (course members); joinCourse also `studentJoined` (educator) |
-| startSession (optional `requiresCode`: bool) | full session (with `requiresCode`) | `courseChanged` |
+| startSession (optional `requiresCode`: bool) | full session (with `requiresCode`) | `courseChanged`, `sessionStarted` `{courseId, sessionId, name}` (students) |
 | joinSession (optional `courseId`), openSession | full session | `participants` (educator); joinSession that enrolls you also `studentJoined` (educator) |
 | closeSession (leave) | – | `participants` |
 | endSession | details | `sessionEnded` (room), `courseChanged` |
@@ -144,6 +144,8 @@ The app matches a reply to its request by `id` (or by `type` if it sends one req
 | linkPanoptoFolder | course | `courseChanged` |
 
 On connect the server sends `hello` with the protocol version.
+
+`questionUnanswered` `{courseId, sessionId, questionId, name, text}` goes to an educator's app for each question in a course they teach that has had no answer for 24 hours, and reached that within the last 7 days. The server looks at login and every 5 minutes, and tells each app about a question once per login; the app also remembers which ones it has shown, so a question isn't announced again at the next login.
 
 ## 7. View ⇄ controller (for the pages)
 
@@ -160,7 +162,7 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 
 `MainWindow` already switches pages on `pageChanged(page)` and shows the "Can't reach the server" banner on `connectionChanged(false)`. Each page below replaces a placeholder in `MainWindow`. On `notice(SessionEndedByEducator)` it covers the window with "Your educator has ended the session" and one Continue button.
 
-**Top bar (`NavBar`), inside a course:** the people list (`getOpenCourse()->members`) and the settings cog (`CourseSettingsMenu`). The cog holds the educator's `updateCourse(name, anon, shared)` and `deleteCourse()`, and for everyone `getNotificationSettings(courseId)` / `setNotificationSettings(courseId, settings)`: students see Session published and Your questions answered, the educator sees Student joined.
+**Top bar (`NavBar`), inside a course:** the people list (`getOpenCourse()->members`) and the settings cog (`CourseSettingsMenu`). The cog holds the educator's `updateCourse(name, anon, shared)` and `deleteCourse()`, and for everyone `getNotificationSettings(courseId)` / `setNotificationSettings(courseId, settings)`: students see Session went live, Session published and Your questions answered; the educator sees Student joined the course, Student joined a live session and Question unanswered for 24 hours.
 
 | `Page` | Shows (getters) | Calls (slots) |
 |---|---|---|

@@ -171,6 +171,18 @@ QString settingsKey(int userId, int courseId, const char* name) {
 
 void AppController::setSettingsStore(QSettings* store) { settingsStore = store; }
 
+namespace {
+// Each setting and the name it is kept under between runs.
+const std::pair<const char*, bool NotificationSettings::*> kSettingFields[] = {
+    {"sessionPublished", &NotificationSettings::sessionPublished},
+    {"questionAnswered", &NotificationSettings::questionAnswered},
+    {"sessionStarted", &NotificationSettings::sessionStarted},
+    {"studentJoinedSession", &NotificationSettings::studentJoinedSession},
+    {"studentJoinedCourse", &NotificationSettings::studentJoinedCourse},
+    {"questionUnanswered", &NotificationSettings::questionUnanswered},
+};
+}  // namespace
+
 NotificationSettings AppController::getNotificationSettings(int courseId) const {
     if (!user) {
         return {};
@@ -181,14 +193,28 @@ NotificationSettings AppController::getNotificationSettings(int courseId) const 
     }
     NotificationSettings settings;
     if (settingsStore) {
-        settings.sessionPublished =
-            settingsStore->value(settingsKey(user->getId(), courseId, "sessionPublished"), true).toBool();
-        settings.questionAnswered =
-            settingsStore->value(settingsKey(user->getId(), courseId, "questionAnswered"), true).toBool();
-        settings.studentJoinedSession =
-            settingsStore->value(settingsKey(user->getId(), courseId, "studentJoinedSession"), true).toBool();
+        for (const auto& [name, field] : kSettingFields) {
+            settings.*field = settingsStore->value(settingsKey(user->getId(), courseId, name), true).toBool();
+        }
     }
     return settings;
+}
+
+bool AppController::markUnansweredSeen(int questionId) {
+    if (!user) {
+        return false;
+    }
+    const int userId = user->getId();
+    const QString key = QString("notifications/user%1/unansweredSeen/q%2").arg(userId).arg(questionId);
+    if (seenUnanswered.count({userId, questionId}) != 0 ||
+        (settingsStore && settingsStore->value(key, false).toBool())) {
+        return false;
+    }
+    seenUnanswered.insert({userId, questionId});
+    if (settingsStore) {
+        settingsStore->setValue(key, true);
+    }
+    return true;
 }
 
 void AppController::setNotificationSettings(int courseId, NotificationSettings settings) {
@@ -197,12 +223,9 @@ void AppController::setNotificationSettings(int courseId, NotificationSettings s
     }
     notificationSettings[{user->getId(), courseId}] = settings;
     if (settingsStore) {
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "sessionPublished"),
-                                settings.sessionPublished);
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "questionAnswered"),
-                                settings.questionAnswered);
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "studentJoinedSession"),
-                                settings.studentJoinedSession);
+        for (const auto& [name, field] : kSettingFields) {
+            settingsStore->setValue(settingsKey(user->getId(), courseId, name), settings.*field);
+        }
     }
     emit stateChanged();
 }
@@ -1050,6 +1073,9 @@ void AppController::onPush(const QJsonObject& push) {
         participants = std::move(fresh);
         emit participantsChanged();
     } else if (type == Reply::kStudentJoined) {
+        if (!getNotificationSettings(courseId).studentJoinedCourse) {
+            return;
+        }
         AppNotification n;
         n.kind = AppNotification::Kind::StudentJoinedCourse;
         n.courseId = courseId;
@@ -1073,6 +1099,30 @@ void AppController::onPush(const QJsonObject& push) {
         }
         AppNotification n;
         n.kind = AppNotification::Kind::QuestionAnswered;
+        n.courseId = courseId;
+        n.sessionId = sessionId;
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        n.questionText = push[Field::kText].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kSessionStarted) {
+        if (!getNotificationSettings(courseId).sessionStarted) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::SessionStarted;
+        n.courseId = courseId;  // no session id: it opens the course page
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kQuestionUnanswered) {
+        // Turned off, or already in the bell at an earlier login: nothing.
+        if (!getNotificationSettings(courseId).questionUnanswered ||
+            !markUnansweredSeen(push[Field::kQuestionId].toInt())) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::QuestionUnanswered;
         n.courseId = courseId;
         n.sessionId = sessionId;
         n.courseName = getCourseName(courseId);

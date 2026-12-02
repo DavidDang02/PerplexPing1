@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
+#include <QTimer>
 
 #include "database.h"
 #include "joincodes.h"
@@ -161,6 +162,16 @@ PerplexServer::PerplexServer(int port, Database* db, QObject* parent,
 
     connect(server_, &QWebSocketServer::newConnection, this,
             &PerplexServer::onNewConnection);
+
+    // Questions turn 24 hours old at any moment: look now and then.
+    auto* unansweredTimer = new QTimer(this);
+    unansweredTimer->setInterval(kUnansweredCheckMs);
+    connect(unansweredTimer, &QTimer::timeout, this, [this] {
+        for (QWebSocket* socket : clients_.keys()) {
+            pushUnansweredQuestions(socket);
+        }
+    });
+    unansweredTimer->start();
 }
 
 PerplexServer::~PerplexServer() {
@@ -195,7 +206,7 @@ QString PerplexServer::lastError() const {
 // ---- Handler registration ----
 
 void PerplexServer::registerHandlers() {
-    auto handleRegister = [this](QWebSocket*, ClientState& state,
+    auto handleRegister = [this](QWebSocket* client, ClientState& state,
                                  const QJsonObject& request, QJsonObject& reply) {
         const QString name = request[Protocol::Field::kName].toString();
         const QString password = request[Protocol::Field::kPassword].toString();
@@ -213,11 +224,13 @@ void PerplexServer::registerHandlers() {
         setOpenSession(state, 0, 0);
         state.authenticated = true;
         state.userId = res.value.getId();
+        state.notifiedQuestions.clear();
+        pushUnansweredQuestionsLater(client);
         reply[Protocol::Field::kOk] = true;
         reply[Protocol::Field::kData] = Protocol::toJson(res.value);
     };
 
-    auto handleLogin = [this](QWebSocket*, ClientState& state,
+    auto handleLogin = [this](QWebSocket* client, ClientState& state,
                               const QJsonObject& request, QJsonObject& reply) {
         const QString name = request[Protocol::Field::kName].toString();
         const QString password = request[Protocol::Field::kPassword].toString();
@@ -233,6 +246,8 @@ void PerplexServer::registerHandlers() {
         setOpenSession(state, 0, 0);
         state.authenticated = true;
         state.userId = res.value.getId();
+        state.notifiedQuestions.clear();
+        pushUnansweredQuestionsLater(client);
         reply[Protocol::Field::kOk] = true;
         reply[Protocol::Field::kData] = Protocol::toJson(res.value);
     };
@@ -324,6 +339,7 @@ void PerplexServer::registerHandlers() {
             }
             setOpenSession(state, res.value.session.getId(), res.value.session.getCourseId());
             pushCourseChanged(client, courseId);  // the course page shows it live
+            pushSessionStarted(client, res.value.session);
             reply[Protocol::Field::kOk] = true;
             reply[Protocol::Field::kData] = Protocol::toJson(res.value.session);
         });
@@ -1073,6 +1089,49 @@ void PerplexServer::pushQuestionAnswered(const QuestionChange& change, int answe
             it.key()->sendTextMessage(text);
         }
     }
+}
+
+void PerplexServer::pushSessionStarted(QWebSocket* except, const Session& session) {
+    QJsonObject message = Protocol::makeMessage(Protocol::Reply::kSessionStarted);
+    message[Protocol::Field::kCourseId] = session.getCourseId();
+    message[Protocol::Field::kSessionId] = session.getId();
+    message[Protocol::Field::kName] = QString::fromStdString(session.getName());
+    const QString text = Protocol::encode(message);
+    for (QWebSocket* socket : getCourseConnections(except, session.getCourseId())) {
+        if (clients_.value(socket).model->getRole(session.getCourseId()) == CourseRole::Student) {
+            socket->sendTextMessage(text);
+        }
+    }
+}
+
+void PerplexServer::pushUnansweredQuestions(QWebSocket* socket) {
+    auto it = clients_.find(socket);
+    if (it == clients_.end() || !it.value().model->isLoggedIn()) {
+        return;
+    }
+    ClientState& state = it.value();
+    const Result<std::vector<UnansweredQuestion>> res = state.model->getOverdueQuestions();
+    if (!res.isOk()) {
+        return;
+    }
+    for (const UnansweredQuestion& q : res.value) {
+        if (state.notifiedQuestions.contains(q.questionId)) {
+            continue;
+        }
+        state.notifiedQuestions.insert(q.questionId);
+        QJsonObject message = Protocol::makeMessage(Protocol::Reply::kQuestionUnanswered);
+        message[Protocol::Field::kCourseId] = q.courseId;
+        message[Protocol::Field::kSessionId] = q.sessionId;
+        message[Protocol::Field::kQuestionId] = q.questionId;
+        message[Protocol::Field::kName] = QString::fromStdString(q.sessionName);
+        message[Protocol::Field::kText] = QString::fromStdString(q.text);
+        socket->sendTextMessage(Protocol::encode(message));
+    }
+}
+
+void PerplexServer::pushUnansweredQuestionsLater(QWebSocket* socket) {
+    QMetaObject::invokeMethod(this, [this, socket] { pushUnansweredQuestions(socket); },
+                              Qt::QueuedConnection);
 }
 
 void PerplexServer::setOpenSession(ClientState& state, int sessionId, int courseId) {

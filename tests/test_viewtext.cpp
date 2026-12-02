@@ -62,6 +62,15 @@ TEST_CASE("ViewText: bell notifications") {
     CHECK(ViewText::formatNotification(n) == QString("A new session was published in CSCI 187: Lecture 1"));
     n.courseName = "";
     CHECK(ViewText::formatNotification(n) == QString("A new session was published in your course: Lecture 1"));
+    n.kind = AppNotification::Kind::SessionStarted;
+    CHECK(ViewText::formatNotification(n) == QString("A session just went live in your course: Lecture 1"));
+    n.courseName = "CSCI 187";
+    CHECK(ViewText::formatNotification(n) == QString("A session just went live in CSCI 187: Lecture 1"));
+    n.kind = AppNotification::Kind::QuestionUnanswered;
+    n.questionText = "Why is the sky blue?";
+    CHECK(ViewText::formatNotification(n) ==
+          QString("\"Why is the sky blue?\" has gone unanswered for 24 hours in Lecture 1"));
+    n.courseName = "";
 
     const auto now = Session::Clock::now();
     CHECK(ViewText::formatTimeAgo(now - std::chrono::seconds(20), now) == QString("Just now"));
@@ -91,12 +100,12 @@ TEST_CASE("ViewText: course and session cards") {
     session.status = SessionStatus::Live;
     session.lostCount = 3;
     session.questionCount = 1;
-    CHECK(ViewText::formatSessionCardDetail(session) == when + "\nLost: 3  ·  Questions: 1");
+    CHECK(ViewText::formatSessionCardDetail(session) == when + "\nQuestions: 1");
 
     session.status = SessionStatus::Published;
     session.endTime = t0 + std::chrono::minutes(50);
     CHECK(ViewText::formatSessionCardDetail(session) ==
-          when + "  ·  50 min\nLost: 3  ·  Questions: 1");
+          when + "  ·  50 min\nQuestions: 1");
 
     // A student's empty review placeholder: just when.
     session.status = SessionStatus::InReview;

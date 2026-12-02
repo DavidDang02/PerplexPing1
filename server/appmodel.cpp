@@ -246,6 +246,17 @@ Result<Course> AppModel::joinCourse(const std::string& joinCode) {
     return course;
 }
 
+Result<std::vector<UnansweredQuestion>> AppModel::getOverdueQuestions() const {
+    if (!currentUser) {
+        return Error::NotLoggedIn;
+    }
+    if (!db) {
+        return Error::StorageError;
+    }
+    const Clock::time_point askedTo = getNow() - kUnansweredAfter;
+    return db->listUnansweredQuestions(currentUser->getId(), askedTo - kUnansweredLookback, askedTo);
+}
+
 Result<std::vector<Course>> AppModel::getCourses() const {
     if (!currentUser) {
         return Error::NotLoggedIn;

@@ -1,12 +1,14 @@
 #include "timelinewidget.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
+#include <QVariantAnimation>
 
 #include "uifonts.h"
 #include "viewtext.h"
@@ -45,6 +47,48 @@ TimelineWidget::TimelineWidget(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void TimelineWidget::setPlayhead(double sessionSeconds) {
+    if (hasPlayhead && playheadSeconds == sessionSeconds) {
+        return;
+    }
+    hasPlayhead = true;
+    playheadSeconds = sessionSeconds;
+    update();
+}
+
+void TimelineWidget::clearPlayhead() {
+    if (hasPlayhead) {
+        hasPlayhead = false;
+        update();
+    }
+}
+
+void TimelineWidget::flashAt(long long sessionSeconds) {
+    if (buckets.empty() || sessionSeconds < 0) {
+        return;
+    }
+    flashIndex = std::min(static_cast<int>(sessionSeconds / std::max(1LL, bucketSeconds())),
+                          static_cast<int>(buckets.size()) - 1);
+    if (!flashAnimation) {
+        flashAnimation = new QVariantAnimation(this);
+        flashAnimation->setStartValue(0.0);
+        flashAnimation->setEndValue(1.0);
+        flashAnimation->setDuration(kFlashMs);
+        connect(flashAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            // Two soft pulses: up, down, up, down.
+            flashStrength = std::abs(std::sin(2 * M_PI * value.toDouble()));
+            update();
+        });
+        connect(flashAnimation, &QVariantAnimation::finished, this, [this] {
+            flashIndex = -1;
+            flashStrength = 0;
+            update();
+        });
+    }
+    flashAnimation->stop();
+    flashAnimation->start();
 }
 
 void TimelineWidget::setBuckets(const std::vector<Timeline::Bucket>& newBuckets, int newPeak) {
@@ -183,10 +227,20 @@ void TimelineWidget::paintEvent(QPaintEvent*) {
                          Qt::AlignLeft | Qt::AlignVCenter, label);
     }
 
+    // ---- Where the video is: drawn last, over the bars ----
+    auto drawPlayhead = [&] {
+        if (hasPlayhead && playheadSeconds >= 0 && playheadSeconds <= span) {
+            const double x = area.left() + area.width() * playheadSeconds / span;
+            painter.setPen(QPen(UiStyle::isDark() ? Qt::white : Qt::black, 2));
+            painter.drawLine(QPointF(x, area.top() - 2), QPointF(x, area.bottom()));
+        }
+    };
+
     if (buckets.empty()) {
         painter.setFont(font());
         painter.setPen(labelColor);
         painter.drawText(area, Qt::AlignCenter, "No activity yet");
+        drawPlayhead();
         return;
     }
 
@@ -221,7 +275,20 @@ void TimelineWidget::paintEvent(QPaintEvent*) {
             painter.setPen(QPen(palette().color(QPalette::Text), 2));
             painter.drawRect(QRectF(x, area.top(), w, area.height()));
         }
+        if (static_cast<int>(i) == flashIndex && flashStrength > 0) {
+            // A bright outline around the whole column: near-white in dark
+            // mode (the app's own dark-mode check: this widget's palette
+            // can't be trusted to say); in light mode white wouldn't show
+            // on the page, so a grey.
+            QColor outline = UiStyle::isDark() ? QColor(250, 250, 250) : QColor(120, 120, 120);
+            outline.setAlphaF(flashStrength);
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(outline, 3));
+            painter.drawRoundedRect(QRectF(x - 3, area.top() - 3, w + 6, area.height() + 6), 3, 3);
+        }
     }
+
+    drawPlayhead();
 }
 
 void TimelineWidget::mouseMoveEvent(QMouseEvent* event) {

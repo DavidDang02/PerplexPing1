@@ -135,6 +135,15 @@ public:
     // (ignoring case).
     Result<std::vector<Course>> getCourses() const;
 
+    // How long a question may wait for an answer before its educator is
+    // told, and how far back that is looked for (older ones are let go).
+    static constexpr std::chrono::hours kUnansweredAfter{24};
+    static constexpr std::chrono::hours kUnansweredLookback{24 * 7};
+    // Questions in the courses this user teaches that have had no answer for
+    // kUnansweredAfter, and reached that within kUnansweredLookback; oldest
+    // first. Empty for a user who teaches nothing.
+    Result<std::vector<UnansweredQuestion>> getOverdueQuestions() const;
+
     // [F2] C5. The course and its sessions, newest first. For a student,
     // sessions in review are placeholders (S12: counts 0, no recording
     // flag). ([S] plus the member list when the user is an educator of it.)

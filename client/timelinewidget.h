@@ -2,8 +2,9 @@
 // red, questions stacked on top in blue); the peak bar is outlined. Hovering
 // a bar shows its numbers (and tints it when bars are clickable); clicking
 // one emits barClicked with the seconds into the session where it starts
-// (the page passes that to AppController::jumpTo). Draws only what it is
-// handed.
+// (the page passes that to AppController::jumpTo). A vertical line shows
+// where the video is (setPlayhead), and flashAt briefly outlines one bar
+// (feedback for a question click). Draws only what it is handed.
 //
 //   Signals per minute
 //    4 |        #
@@ -19,6 +20,8 @@
 #include <vector>
 
 #include <QWidget>
+
+class QVariantAnimation;
 
 #include "filters.h"
 
@@ -41,6 +44,14 @@ public:
     // A small key for the bars' colours: "■ Lost pings  ■ Questions". Put it
     // by the timeline's heading.
     static QWidget* makeLegend(QWidget* parent);
+
+    // The line where the video is, `sessionSeconds` into the session (not
+    // drawn outside the x-axis). clearPlayhead() removes it.
+    void setPlayhead(double sessionSeconds);
+    void clearPlayhead();
+    // Outlines the bar holding this moment, flashing twice (kFlashMs).
+    void flashAt(long long sessionSeconds);
+    static constexpr int kFlashMs = 1200;
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -69,4 +80,9 @@ private:
     bool clickable = true;
     long long minimumSpan = 0;
     int hoveredIndex = -1;
+    bool hasPlayhead = false;
+    double playheadSeconds = 0;
+    int flashIndex = -1;       // the bar being flashed, -1 for none
+    double flashStrength = 0;  // 0..1, how visible the outline is right now
+    QVariantAnimation* flashAnimation = nullptr;
 };

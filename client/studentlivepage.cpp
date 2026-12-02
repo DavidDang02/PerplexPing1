@@ -34,7 +34,7 @@ StudentLivePage::StudentLivePage(AppController* controller, QWidget* parent)
     lostFont.setPointSize(UiFont::kLarge);
     lostFont.setBold(true);
     lostButton->setFont(lostFont);
-    lostButton->setMinimumHeight(90);
+    lostButton->setMinimumHeight(135);  // a big target, easy to hit mid-lecture
     lostButton->setStyleSheet(UiStyle::kLostButton);
     lostButton->setCursor(Qt::PointingHandCursor);
     layout->addWidget(lostButton);

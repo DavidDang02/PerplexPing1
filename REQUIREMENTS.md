@@ -34,9 +34,9 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 - Search the course's sessions by name; search the questions and answers of a session; show only unanswered questions.
 
 ### Notifications (the bell)
-- Students: "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
-- Educator: a student joined the live session.
-- In each course's settings menu, each person turns their own kinds on or off: students see **Session published** and **Your questions answered**; the educator sees **Student joined**. They are on by default and are kept on that device, per account and course.
+- Students: "A session just went live in *course*: *session*" (click: opens the course), "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
+- Educator: a student joined the course; a student joined the live session; "*question*" has gone unanswered for 24 hours in *session* (click: opens the session). The 24-hour check runs while the educator is logged in and once at login, covers questions that reached 24 hours within the last 7 days, and announces each question once per device.
+- In each course's settings menu, each person turns their own kinds on or off: students see **Session went live**, **Session published** and **Your questions answered**; the educator sees **Student joined the course**, **Student joined a live session** and **Question unanswered for 24 hours**. They are on by default and are kept on that device, per account and course.
 
 ### The recording (educator)
 - **One-time setup per course:** sign in to Panopto with SCU sign-in, paste any lecture link of the course; the app finds the course's Panopto folder and shows its name.

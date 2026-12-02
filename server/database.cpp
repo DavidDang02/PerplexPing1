@@ -914,6 +914,39 @@ ORDER BY student, user_name COLLATE NOCASE;)sql");
     return Result<std::vector<CourseMember>>(std::move(members));
 }
 
+Result<std::vector<UnansweredQuestion>> Database::listUnansweredQuestions(
+    int educatorId, Clock::time_point askedFrom, Clock::time_point askedTo) {
+    std::vector<UnansweredQuestion> questions;
+    QSqlQuery query(this->db);
+    // Times are ISO 8601 UTC text, so they compare in time order.
+    query.prepare(R"sql(
+SELECT s.course_id, s.session_id, q.question_id, s.session_name, q.question_text, q.question_time
+FROM SessionQuestions q
+JOIN Sessions s ON s.session_id = q.session_id
+JOIN Courses c ON c.course_id = s.course_id
+WHERE c.educator_id = :uid
+  AND q.question_time >= :from AND q.question_time <= :to
+  AND NOT EXISTS (SELECT 1 FROM Answers a WHERE a.question_id = q.question_id)
+ORDER BY q.question_time, q.question_id;)sql");
+    query.bindValue(":uid", educatorId);
+    query.bindValue(":from", QString::fromStdString(convertTimeToString(askedFrom)));
+    query.bindValue(":to", QString::fromStdString(convertTimeToString(askedTo)));
+    if (!query.exec()) {
+        return Result<std::vector<UnansweredQuestion>>(Error::StorageError);
+    }
+    while (query.next()) {
+        UnansweredQuestion q;
+        q.courseId = query.value(0).toInt();
+        q.sessionId = query.value(1).toInt();
+        q.questionId = query.value(2).toInt();
+        q.sessionName = query.value(3).toString().toStdString();
+        q.text = query.value(4).toString().toStdString();
+        q.askedTime = convertStringToTime(query.value(5).toString().toStdString());
+        questions.push_back(std::move(q));
+    }
+    return Result<std::vector<UnansweredQuestion>>(std::move(questions));
+}
+
 Result<bool> Database::setSessionEnd(int sessionId, Clock::time_point endTime) {
     QSqlQuery query(this->db);
     query.prepare("UPDATE Sessions SET end_date = :end, status = 'in_review' WHERE session_id = :id AND end_date IS NULL;");

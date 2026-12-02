@@ -353,6 +353,17 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     });
 
     connect(timeline, &TimelineWidget::barClicked, controller, &AppController::jumpTo);
+    // The line on the timeline follows the video: video seconds minus where
+    // the session starts in the video.
+    connect(player, &VideoPlayer::positionChanged, this, [this](double videoSeconds) {
+        const auto& session = this->controller->getOpenSession();
+        const Recording* recording = session ? session->getRecording() : nullptr;
+        if (videoSeconds < 0 || !recording) {
+            timeline->clearPlayhead();
+        } else {
+            timeline->setPlayhead(videoSeconds - recording->getOffsetSeconds());
+        }
+    });
 
     connect(linkButton, &QPushButton::clicked, this, [this] {
         clearError(recordingError);
@@ -603,7 +614,9 @@ void SessionViewerPage::onItemClicked(QTreeWidgetItem* item) {
         return;
     }
     if (const SessionQuestion* question = session->findQuestion(item->data(0, kQuestionRole).toInt())) {
-        controller->jumpTo(session->getOffsetSeconds(question->getTime()));
+        const long long seconds = session->getOffsetSeconds(question->getTime());
+        timeline->flashAt(seconds);  // shows where on the timeline it was asked
+        controller->jumpTo(seconds);
     }
 }
 

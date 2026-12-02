@@ -71,3 +71,14 @@ private:
     AuthorState authorState = AuthorState::Hidden;
     std::vector<Answer> answers;
 };
+
+// A question nobody has answered yet, with where it was asked: for the
+// educator's "unanswered for 24 hours" notification. Just data.
+struct UnansweredQuestion {
+    int courseId = 0;
+    int sessionId = 0;
+    int questionId = 0;
+    std::string sessionName;
+    std::string text;
+    SessionQuestion::Clock::time_point askedTime{};
+};

@@ -103,8 +103,8 @@ QString formatSessionRow(const SessionSummary& session) {
     // A student's placeholder (S12) or an empty session: just the status.
     return row + "  ·  " + formatStatus(session.status);
   }
-  return row + QString("  ·  Lost: %1  ·  Questions: %2  ·  %3")
-                   .arg(session.lostCount)
+  // No lost count on a past session's card (it's on the session's page).
+  return row + QString("  ·  Questions: %1  ·  %2")
                    .arg(session.questionCount)
                    .arg(formatStatus(session.status));
 }
@@ -171,9 +171,8 @@ QString formatSessionCardDetail(const SessionSummary& session) {
   if (placeholder) {
     return when;
   }
-  return when + QString("\nLost: %1  ·  Questions: %2")
-                    .arg(session.lostCount)
-                    .arg(session.questionCount);
+  // No lost count on the card (the session's page and timeline have it).
+  return when + QString("\nQuestions: %1").arg(session.questionCount);
 }
 
 static QString editedMark(bool edited) {
@@ -246,6 +245,15 @@ QString formatTimeAgo(Session::Clock::time_point time, Session::Clock::time_poin
   return formatClockTime(time);
 }
 
+// A question for a notification line: one line, at most 60 characters.
+static QString shortQuestion(const std::string& text) {
+  QString question = QString::fromStdString(text).simplified();
+  if (question.size() > 60) {
+    question = question.left(57).trimmed() + "…";
+  }
+  return question;
+}
+
 QString formatNotification(const AppNotification& notification) {
   const QString course = notification.courseName.empty()
                              ? QString("your course")
@@ -261,13 +269,14 @@ QString formatNotification(const AppNotification& notification) {
       return student + " joined your live session " + session;
     case AppNotification::Kind::SessionPublished:
       return "A new session was published in " + course + ": " + session;
-    case AppNotification::Kind::QuestionAnswered: {
-      QString question = QString::fromStdString(notification.questionText).simplified();
-      if (question.size() > 60) {
-        question = question.left(57).trimmed() + "…";
-      }
-      return "Your question \"" + question + "\" was answered in " + session;
-    }
+    case AppNotification::Kind::QuestionAnswered:
+      return "Your question \"" + shortQuestion(notification.questionText) + "\" was answered in " +
+             session;
+    case AppNotification::Kind::SessionStarted:
+      return "A session just went live in " + course + ": " + session;
+    case AppNotification::Kind::QuestionUnanswered:
+      return "\"" + shortQuestion(notification.questionText) +
+             "\" has gone unanswered for 24 hours in " + session;
   }
   return "";
 }

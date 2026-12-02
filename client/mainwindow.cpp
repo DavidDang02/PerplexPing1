@@ -97,7 +97,6 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     statusBox->hide();
     statusTimer = new QTimer(this);
     statusTimer->setSingleShot(true);
-    statusTimer->setInterval(kStatusHideMs);
     connect(statusTimer, &QTimer::timeout, this, &MainWindow::clearStatus);
 
     stack = new QStackedWidget(central);
@@ -224,7 +223,7 @@ void MainWindow::showStatus(const QString& text, const QString& kind) {
     if (kind == "error") {
         statusTimer->stop();
     } else {
-        statusTimer->start();
+        statusTimer->start(kind == "success" ? kSuccessHideMs : kStatusHideMs);
     }
 }
 

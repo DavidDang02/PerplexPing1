@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QLocale>
 #include <QWebEnginePage>
+#include <QWebEngineNewWindowRequest>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
@@ -134,6 +135,21 @@ function startFallback() {
     fallbackTick();
 }
 
+// The app asks where the video is (VideoPlayer::positionChanged).
+function ppPosition() {
+    try {
+        if (embedApi && typeof embedApi.getCurrentTime === 'function') {
+            var t = embedApi.getCurrentTime();
+            if (typeof t === 'number' && isFinite(t) && t > 0) { return t; }
+        }
+    } catch (e) {}
+    try {
+        var list = videos().filter(function (v) { return v.readyState >= 1; });
+        if (list.length) { return mainVideo(list).currentTime; }
+    } catch (e) {}
+    return -1;
+}
+
 // The app hides its "Loading recording..." cover when the title says so.
 function markReady() { document.title = "pp-ready"; }
 
@@ -181,6 +197,7 @@ VideoPlayer::VideoPlayer(QWidget* parent) : QWidget(parent) {
 #ifdef PERPLEXPING_HAS_WEBENGINE
     web = new QWebEngineView(this);
     web->setPage(new QWebEnginePage(sharedProfile(), web));
+    watchPopups(web->page());
     stack->addWidget(web);
     // The wrapper page sets its title to "pp-ready" once Panopto's player
     // says it is ready (EmbedApi onReady), or once the fallback has it playing.
@@ -201,6 +218,32 @@ VideoPlayer::VideoPlayer(QWidget* parent) : QWidget(parent) {
     loadingTimer->setSingleShot(true);
     loadingTimer->setInterval(kLoadingTimeoutMs);
     connect(loadingTimer, &QTimer::timeout, this, &VideoPlayer::hideLoading);
+
+    positionTimer = new QTimer(this);
+    positionTimer->setInterval(kPositionPollMs);
+#ifdef PERPLEXPING_HAS_WEBENGINE
+    connect(positionTimer, &QTimer::timeout, this, [this] {
+        // Our wrapper page has ppPosition(); a page loaded directly (not a
+        // Panopto session link) is asked for its largest <video> instead.
+        web->page()->runJavaScript(
+            "(function () {"
+            "  if (typeof ppPosition === 'function') { return ppPosition(); }"
+            "  var best = null;"
+            "  document.querySelectorAll('video').forEach(function (v) {"
+            "    if (v.readyState >= 1 && (!best || v.clientWidth * v.clientHeight >"
+            "        best.clientWidth * best.clientHeight)) { best = v; }"
+            "  });"
+            "  return best ? best.currentTime : -1;"
+            "})()",
+            [this](const QVariant& result) {
+                if (stack->currentWidget() == web) {
+                    bool ok = false;
+                    const double seconds = result.toDouble(&ok);
+                    reportPosition(ok ? seconds : -1);
+                }
+            });
+    });
+#endif
     message->setMinimumHeight(kMinHeight);
     QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     policy.setHeightForWidth(true);
@@ -229,7 +272,40 @@ void VideoPlayer::cue(const QUrl& url) {
     load(url, false);
 }
 
+#ifdef PERPLEXPING_HAS_WEBENGINE
+void VideoPlayer::watchPopups(QWebEnginePage* page) {
+    connect(page, &QWebEnginePage::newWindowRequested, this, &VideoPlayer::openPopup);
+}
+
+void VideoPlayer::openPopup(QWebEngineNewWindowRequest& request) {
+    auto* popup = new QWebEngineView;  // its own window
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    popup->setWindowTitle("Sign in to Panopto");
+    popup->resize(560, 720);
+    auto* page = new QWebEnginePage(sharedProfile(), popup);  // same cookies as the player
+    popup->setPage(page);
+    watchPopups(page);  // the school's sign-in may open one more
+    connect(page, &QWebEnginePage::windowCloseRequested, popup, &QWidget::close);
+    // Gone before the shared profile is, if the app quits with it open.
+    connect(qApp, &QCoreApplication::aboutToQuit, popup, [popup] { delete popup; });
+    // Signed in (or gave up): if the player still has no video, load it
+    // again so it picks up the new sign-in and plays.
+    connect(popup, &QObject::destroyed, this, [this] {
+        QTimer::singleShot(500, this, [this] {
+            if (lastPosition < 0 && !lastUrl.isEmpty() && stack->currentWidget() == web) {
+                load(lastUrl, true);
+            }
+        });
+    });
+    request.openIn(page);
+    popup->show();
+    popup->raise();
+    popup->activateWindow();
+}
+#endif
+
 void VideoPlayer::load(const QUrl& url, bool autoplay) {
+    lastUrl = url;
 #ifdef PERPLEXPING_HAS_WEBENGINE
     // A Panopto link names its session in id=<GUID> and may say where to
     // start in start=<seconds>. Anything else is loaded as it is.
@@ -252,6 +328,7 @@ void VideoPlayer::load(const QUrl& url, bool autoplay) {
         }
         web->load(QUrl(QString::fromStdString(link)));
         stack->setCurrentWidget(web);
+        positionTimer->start();
         return;
     }
     bool ok = false;
@@ -262,6 +339,7 @@ void VideoPlayer::load(const QUrl& url, bool autoplay) {
                      .arg(host, sessionId, QString::number(seconds), autoplay ? "true" : "false"),
                  QUrl("https://" + host + "/"));
     stack->setCurrentWidget(web);
+    positionTimer->start();
 #else
     if (!autoplay) {  // no in-app player: wait for a click, then open the browser
         message->setText("Click a bar or a question to play that moment.");
@@ -291,8 +369,20 @@ void VideoPlayer::resizeEvent(QResizeEvent* event) {
     loading->setGeometry(rect());
 }
 
+void VideoPlayer::reportPosition(double videoSeconds) {
+    if (videoSeconds < 0) {
+        videoSeconds = -1;
+    }
+    if (videoSeconds != lastPosition) {
+        lastPosition = videoSeconds;
+        emit positionChanged(videoSeconds);
+    }
+}
+
 void VideoPlayer::clear(const QString& text) {
     hideLoading();
+    positionTimer->stop();
+    reportPosition(-1);
 #ifdef PERPLEXPING_HAS_WEBENGINE
     web->setUrl(QUrl("about:blank"));
 #endif

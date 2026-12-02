@@ -53,14 +53,16 @@ struct AppNotification {
         StudentJoinedSession,  // educator: a student came into your live session
         SessionPublished,      // student: a session of your course was published
         QuestionAnswered,      // someone else answered a question you asked
+        SessionStarted,        // student: a session of your course went live
+        QuestionUnanswered,    // educator: a question has had no answer for 24 hours
     };
     Kind kind = Kind::SessionPublished;
     int courseId = 0;
-    int sessionId = 0;          // 0 for StudentJoinedCourse
+    int sessionId = 0;          // 0 for StudentJoinedCourse and SessionStarted (opens the course)
     std::string courseName;     // "" if the course isn't in My Courses yet
     std::string sessionName;    // "" for StudentJoinedCourse
     std::string studentName;
-    std::string questionText;   // QuestionAnswered only
+    std::string questionText;   // QuestionAnswered and QuestionUnanswered
     Session::Clock::time_point time;
     bool read = false;
 };
@@ -70,10 +72,16 @@ struct AppNotification {
 struct NotificationSettings {
     bool sessionPublished = true;   // a session of the course was published
     bool questionAnswered = true;   // someone answered your question
+    bool sessionStarted = true;     // student: a session of the course went live
     bool studentJoinedSession = true;  // educator: a student came into your live session
+    bool studentJoinedCourse = true;   // educator: a student joined the course
+    bool questionUnanswered = true;    // educator: a question has had no answer for 24 hours
     bool operator==(const NotificationSettings& o) const {
         return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered &&
-               studentJoinedSession == o.studentJoinedSession;
+               sessionStarted == o.sessionStarted &&
+               studentJoinedSession == o.studentJoinedSession &&
+               studentJoinedCourse == o.studentJoinedCourse &&
+               questionUnanswered == o.questionUnanswered;
     }
 };
 
@@ -314,6 +322,12 @@ private:
     // (user id, course id) -> settings; only the ones changed from the defaults.
     std::map<std::pair<int, int>, NotificationSettings> notificationSettings;
     QPointer<QSettings> settingsStore;
+    // Unanswered questions already put in the bell, as (user, question), so
+    // a question isn't announced again at every login. Also kept in
+    // settingsStore, between runs.
+    std::set<std::pair<int, int>> seenUnanswered;
+    // True the first time; false if this question was already announced.
+    bool markUnansweredSeen(int questionId);
     std::string sessionQuery;
     std::string questionQuery;
     bool unansweredOnly = false;

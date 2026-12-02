@@ -8,6 +8,7 @@
 #include <QVBoxLayout>
 
 #include "confirmdialog.h"
+#include "icons.h"
 #include "protocol.h"
 #include "uifonts.h"
 #include "viewtext.h"
@@ -48,6 +49,7 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     auto makePasswordEdit = [passwordBox] {
         auto* edit = new QLineEdit(passwordBox);
         edit->setEchoMode(QLineEdit::Password);
+        Icons::addRevealButton(edit);
         return edit;
     };
     currentPasswordEdit = makePasswordEdit();
@@ -75,6 +77,7 @@ AccountDialog::AccountDialog(AppController* controller, QWidget* parent)
     deleteNote->setWordWrap(true);
     deletePasswordEdit = new QLineEdit(deleteBox);
     deletePasswordEdit->setEchoMode(QLineEdit::Password);
+    Icons::addRevealButton(deletePasswordEdit);
     auto* deleteButton = new QPushButton("Delete My Account…", deleteBox);
     deleteButton->setStyleSheet(UiStyle::kDangerButton);  // like Log Out
     deleteButton->setCursor(Qt::PointingHandCursor);
