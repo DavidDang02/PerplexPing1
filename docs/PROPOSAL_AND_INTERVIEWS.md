@@ -39,7 +39,7 @@ We interviewed one student and one professor, in pairs (one lead interviewer, on
 | Exit forms work because answers are guaranteed | After the session: everyone can answer, the educator's answers come first, and the asker is notified |
 | Professor can't tell when the class is lost; gaps found too late | The educator's live counts and the **confusion timeline** (Lost presses and questions per minute, peak minute marked) |
 | Recordings are hard to navigate | **Panopto link**: click a timeline bar or a question to play that moment of the lecture |
-| Little time for extra work | Link the course's Panopto folder once; after each lecture, **Find recording** matches the video and its start time automatically |
+| Little time for extra work | After each lecture, paste the recording link and type where the session starts in the video; nothing else to set up |
 | Must fit beside notes and never lose work | A small, simple live page; the server saves every press and question at once |
 
 Primary personas from P1 were a shy first-year student in large intro classes and a teaching professor with small, discussion-based classes who is open to new tools.
