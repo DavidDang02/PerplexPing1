@@ -15,8 +15,8 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 ### Courses
 - Create a course (you become its educator). It gets a 6-character **course code**.
 - Join a course by typing its code (you become a student of it).
-- See **My Courses**: every course you teach or take.
-- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (the cog in the top bar). See the course code on the course page and click it to copy it.
+- See **My Courses**: every course you teach or take. Inside a course, a path under the top bar (My Courses › course › session) shows where you are; click any step to go back to it.
+- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (**Course settings**, the cog at the right of the row under the top bar, on the course page and its sessions). See the course code on the course page and click it to copy it.
 - Everyone in a course: open the **people list** (the list icon in the top bar): every member with their role, the educator first, then the students by name.
 
 ### A lecture (session)
@@ -24,24 +24,24 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 - Student: join the live session from the course page. If the educator requires the code, the course page asks for it and the code must be that course's live session code.
 - Student, while live: press **I'm Lost**; ask a question; see, edit and delete their own presses and questions. Nobody else's are shown.
 - Educator, while live: see the session code (click it to copy it), the counts, the timeline filling in, who is connected (left half), and a large **ticking timer** of how long the session has run, with when it started (right half). The live view is read-only.
-- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Continue** button, then the course page.
+- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Return to course** button, which goes to the course page.
 
 ### Review and publish (after the session)
 - Educator, in review (students can't see the session yet): look at the timeline and its peak minute, answer questions, remove questions, attach the recording, rename or delete the session, then **Publish**.
 - Everyone, once published: see the timeline, the questions (all of them if the course shares questions, otherwise only their own), and the answers; add answers; edit and delete their own answers.
-- Click a moment on the timeline or a question: the recording plays from just before that moment.
+- Click a moment on the timeline or a question: the recording plays from just before that moment. Clicking a bar also flashes the questions asked in that minute and scrolls to the first; clicking a question flashes its bar. While the video plays, a line on the timeline marks where it is.
+- Answering: select a question (or an answer, to edit or delete it), then type. Clicking anywhere off the selected row, or pressing Esc, lets go of it, so it is always clear where an answer would go. Typing in the answer box, its buttons, and scrolling keep the selection.
 - Every timeline has a small **legend** by its heading: a red square for Lost pings and a blue square for questions (the colours of the bars).
 - Search the course's sessions by name; search the questions and answers of a session; show only unanswered questions.
 
 ### Notifications (the bell)
-- Students: "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
-- Educator: a student joined the live session.
-- In each course's settings menu, each person turns their own kinds on or off: students see **Session published** and **Your questions answered**; the educator sees **Student joined**. They are on by default and are kept on that device, per account and course.
+- Students: "A session just went live in *course*: *session*" (click: opens the course), "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
+- Educator: a student joined the course; a student joined the live session; "*question*" has gone unanswered for 24 hours in *session* (click: opens the session). The 24-hour check runs while the educator is logged in and once at login, covers questions that reached 24 hours within the last 7 days, and announces each question once per device. A question that reached 24 hours while that kind was turned off counts as announced, so turning it back on doesn't bring up a week of old questions at once.
+- In each course's settings menu, each person turns their own kinds on or off: students see **Session went live**, **Session published** and **Your questions answered**; the educator sees **Student joined the course**, **Student joined a live session** and **Question unanswered for 24 hours**. They are on by default and are kept on that device, per account and course.
 
 ### The recording (educator)
-- **One-time setup per course:** sign in to Panopto with SCU sign-in, paste any lecture link of the course; the app finds the course's Panopto folder and shows its name.
-- **Find recording:** after a lecture, one button finds that lecture's recording in the folder and lines it up automatically. Panopto posts recordings some time after class, so if it isn't there yet the app says so and the educator tries again later.
-- **Fallback:** paste the recording link and type where the session starts in the video (e.g. `4:30`).
+- After a lecture, paste the recording link (e.g. from Panopto) and type where the session starts in the video (e.g. `4:30`). No sign-in or setup in the app; the recording plays inside the app.
+- **Change…** opens the same form filled in with the attached link and start time, to fix one of them; **Cancel** closes it and keeps the recording as it was. **Remove…** takes the recording off (after a confirmation).
 
 ## Rules
 
@@ -70,7 +70,7 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | C5 | Someone not in a course can't see it or anything in it; they get the same answer as for something that doesn't exist | NoSuchCourse, NoSuchSession |
 | C6 | Only the course's educator changes it, runs its sessions, or deletes it | NotCourseEducator |
 | C7 | **Anonymous** (default off) hides each student's name from the other students; the educator still sees every name. **Questions shared** (default on) lets students see each other's questions once a session is published. Changes apply at once to every session. | – |
-| C8 | Only the educator sees the course code and the Panopto folder | – |
+| C8 | Only the educator sees the course code | – |
 | C9 | Every member sees the course's people list (educator first, then students by name) with names, in every course: Anonymous only covers what happens inside sessions (V3) | – |
 
 ### Sessions (S)
@@ -130,8 +130,6 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 | R2 | Link: 1–2048 characters, no spaces, starts with `https://` or `http://` | RecordingUrlInvalid |
 | R3 | "Session starts at" is `m:ss`, `h:mm:ss` or seconds, may be negative, at most 24 h | RecordingOffsetInvalid |
 | R4 | A moment opens the video 10 seconds before it, never before 0:00 | – |
-| R6 | Find recording picks the folder's recording whose time overlaps the session; none yet → nothing changes, try again later. A match more than 24 h off is refused. SCU's Panopto quirks are handled: times are local, a missing length counts as 70 min. | RecordingNotReady, RecordingOffsetInvalid, PanoptoFolderNotLinked |
-| R7 | Panopto sign-in happens in the browser (the app never sees the password). The app uses no client secret, keeps the token in memory only, and never sends it to our server. | PanoptoSignInFailed, PanoptoNotConfigured |
 
 ### Network (N)
 | # | Rule | Error |
@@ -157,6 +155,6 @@ Text is trimmed (spaces, tabs and line breaks at both ends) before it is checked
 - Several educators or TAs per course.
 - Email confirmation and password reset.
 - Changing a username.
-- Automatic recording matching without the educator pressing Find recording.
+- Finding the recording automatically (tried with the Panopto API, removed Dec 1 after usability testing: setup was confusing and needed an API client per school).
 - Turning **Requires code** on or off during a live session; checking the code again on each Lost press or question (today it is checked when the session is opened).
 - Notification settings that follow the account to other devices.

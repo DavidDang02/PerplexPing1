@@ -17,16 +17,21 @@
 
 #include "appcontroller.h"
 #include "mainwindow.h"
-#include "panoptooauthclient.h"
 #include "protocol.h"
 #include "serverclient.h"
 #include "uifonts.h"
 
 int main(int argc, char* argv[]) {
+    // The video player is started by a click on our own widgets, not inside
+    // the web page, so let its media play without a click in the page.
+    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--autoplay-policy=no-user-gesture-required");
+    }
     QApplication app(argc, argv);
     QApplication::setApplicationName("PerplexPing");
     QApplication::setApplicationVersion("1.0");
     UiFont::applyTo(app);  // 20 pt minimum everywhere
+    UiStyle::watchTheme(app);  // restyle when the Mac switches light/dark mode
 
     QCommandLineParser parser;
     parser.setApplicationDescription("PerplexPing: tell your instructor when you're lost.");
@@ -55,19 +60,12 @@ int main(int argc, char* argv[]) {
     // The app keeps running if the server isn't up yet: it shows
     // "Can't reach the server" and connects as soon as it can.
     ServerClient client(url);
-    // Panopto is optional: without PANOPTO_HOST and PANOPTO_CLIENT_ID (in
-    // the environment or .env) the app runs and "Find recording" says
-    // Panopto isn't set up; pasting a link still works.
-    const PanoptoOAuthClient::Settings panoptoSettings = PanoptoOAuthClient::loadSettings();
-    std::unique_ptr<PanoptoOAuthClient> panopto;
-    if (panoptoSettings.isComplete()) {
-        panopto = std::make_unique<PanoptoOAuthClient>(panoptoSettings);
-    }
-    AppController controller(&client, panopto.get());
+    AppController controller(&client);
     // Notification settings, per user and course, kept between runs.
     QSettings settings("PerplexPing", "PerplexPing");
     controller.setSettingsStore(&settings);
     MainWindow window(&controller);
+    UiStyle::applyTo(&window);  // text fields, check boxes and buttons, light and dark mode
     window.showMaximized();  // fills the screen; the restore size is MainWindow's 1440x960
     client.start();
 

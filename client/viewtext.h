@@ -88,6 +88,11 @@ QString formatQuestionRow(const Session& session, const SessionQuestion& questio
 // "12:34  ·  what is a foreign key?  —  ana  (edited)".
 QString formatViewerQuestion(const Session& session, const SessionQuestion& question);
 
+// A question in the educator's live "Questions so far" list: who and when
+// on the first line, so a long question can't push the name out of view,
+// then the question: "ana  ·  12:34\nwhat is a foreign key?  (edited)".
+QString formatLiveQuestion(const Session& session, const SessionQuestion& question);
+
 // One answer under a question: "Prof. Lee (educator): use a JOIN  (edited)".
 QString formatAnswerRow(const Answer& answer);
 
@@ -95,7 +100,7 @@ QString formatAnswerRow(const Answer& answer);
 // (+ "  ·  most confusing" on the peak bar).
 QString formatBucket(const Timeline::Bucket& bucket, long long bucketSeconds, bool isPeak);
 
-// "Starts at 4:30 in the video  ·  matched from Panopto" / "  ·  pasted link".
+// "Session starts at 4:30 in the video" / "Session starts 0:30 before the video".
 QString formatRecording(const Recording& recording);
 
 // How long ago, for the bell menu: "Just now", "5 min ago", "3 h ago",

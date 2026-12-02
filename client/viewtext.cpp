@@ -103,8 +103,8 @@ QString formatSessionRow(const SessionSummary& session) {
     // A student's placeholder (S12) or an empty session: just the status.
     return row + "  ·  " + formatStatus(session.status);
   }
-  return row + QString("  ·  Lost: %1  ·  Questions: %2  ·  %3")
-                   .arg(session.lostCount)
+  // No lost count on a past session's card (it's on the session's page).
+  return row + QString("  ·  Questions: %1  ·  %2")
                    .arg(session.questionCount)
                    .arg(formatStatus(session.status));
 }
@@ -171,9 +171,8 @@ QString formatSessionCardDetail(const SessionSummary& session) {
   if (placeholder) {
     return when;
   }
-  return when + QString("\nLost: %1  ·  Questions: %2")
-                    .arg(session.lostCount)
-                    .arg(session.questionCount);
+  // No lost count on the card (the session's page and timeline have it).
+  return when + QString("\nQuestions: %1").arg(session.questionCount);
 }
 
 static QString editedMark(bool edited) {
@@ -194,6 +193,12 @@ QString formatViewerQuestion(const Session& session, const SessionQuestion& ques
          QString::fromStdString(question.getText()) + "  —  " +
          formatAuthor(question.getAuthorState(), question.getAuthorName()) +
          editedMark(question.isEdited());
+}
+
+QString formatLiveQuestion(const Session& session, const SessionQuestion& question) {
+  return formatAuthor(question.getAuthorState(), question.getAuthorName()) + "  ·  " +
+         formatOffset(session.getOffsetSeconds(question.getTime())) + "\n" +
+         QString::fromStdString(question.getText()) + editedMark(question.isEdited());
 }
 
 QString formatAnswerRow(const Answer& answer) {
@@ -221,8 +226,6 @@ QString formatRecording(const Recording& recording) {
   QString text = offset >= 0
                      ? "Session starts at " + formatOffset(offset) + " in the video"
                      : "Session starts " + formatOffset(-offset) + " before the video";
-  text += recording.getSource() == RecordingSource::Panopto ? "  ·  matched from Panopto"
-                                                            : "  ·  pasted link";
   return text;
 }
 
@@ -240,6 +243,15 @@ QString formatTimeAgo(Session::Clock::time_point time, Session::Clock::time_poin
   return formatClockTime(time);
 }
 
+// A question for a notification line: one line, at most 60 characters.
+static QString shortQuestion(const std::string& text) {
+  QString question = QString::fromStdString(text).simplified();
+  if (question.size() > 60) {
+    question = question.left(57).trimmed() + "…";
+  }
+  return question;
+}
+
 QString formatNotification(const AppNotification& notification) {
   const QString course = notification.courseName.empty()
                              ? QString("your course")
@@ -255,13 +267,15 @@ QString formatNotification(const AppNotification& notification) {
       return student + " joined your live session " + session;
     case AppNotification::Kind::SessionPublished:
       return "A new session was published in " + course + ": " + session;
-    case AppNotification::Kind::QuestionAnswered: {
-      QString question = QString::fromStdString(notification.questionText).simplified();
-      if (question.size() > 60) {
-        question = question.left(57).trimmed() + "…";
-      }
-      return "Your question \"" + question + "\" was answered in " + session;
-    }
+    case AppNotification::Kind::QuestionAnswered:
+      return "Your question \"" + shortQuestion(notification.questionText) + "\" was answered in " +
+             session;
+    case AppNotification::Kind::SessionStarted:
+      return "A session just went live in " + course + ": " + session;
+    case AppNotification::Kind::QuestionUnanswered:
+      return "\"" + shortQuestion(notification.questionText) +
+             "\" has gone unanswered for " +
+             QString::number(SessionQuestion::kUnansweredAfter.count()) + " hours in " + session;
   }
   return "";
 }
@@ -292,7 +306,6 @@ QString getNoticeText(AppController::Notice notice) {
     case N::AnswerDeleted:    return "Answer deleted.";
     case N::RecordingAttached: return "Recording attached. Click the timeline to jump to that moment.";
     case N::RecordingRemoved: return "Recording removed.";
-    case N::PanoptoLinked:    return "Panopto folder linked. Use Find recording after each class.";
     case N::PasswordChanged:  return "Password changed.";
     case N::EmailUpdated:     return "Email updated.";
     case N::AccountDeleted:   return "Your account was deleted.";
@@ -370,16 +383,9 @@ QString getErrorText(Error error) {
     case Error::NotYourAnswer:     return "You can only change your own answers.";
     // ---- Recording ----
     case Error::RecordingUrlInvalid: return "Paste a full http(s) link to the recording.";
-    case Error::RecordingOffsetInvalid: return "Type where the session starts in the video as m:ss or h:mm:ss (e.g. 4:30), within 24 hours.";
-    case Error::RecordingNotReady: return "No recording found for this session yet. Panopto may still be processing it. Try again later, or paste the link.";
-    case Error::PanoptoFolderInvalid: return "That isn't a Panopto folder.";
-    case Error::PanoptoNotConfigured: return "Panopto isn't set up in this copy of the app. Paste the recording link instead.";
-    case Error::PanoptoSignInFailed: return "Panopto sign-in didn't finish. Try again.";
-    case Error::PanoptoLinkInvalid: return "Paste a link to one of this course's lectures in Panopto (it has Viewer.aspx?id= in it).";
-    case Error::PanoptoUnreachable: return "Couldn't reach Panopto. Check your connection and try again.";
-    case Error::PanoptoFolderNotLinked: return "Link this course's Panopto folder first.";
-    case Error::PanoptoPortBusy: return "Another program on this computer is using port 8080, which Panopto sign-in needs. Close it and try again.";
-    case Error::PanoptoNoAccess: return "Your Panopto account can't see that lecture or folder. Use a link from this course, or ask for access.";
+    case Error::RecordingOffsetInvalid:
+      return QString("Type where the session starts in the video as m:ss or h:mm:ss (e.g. 4:30), within %1 hours.")
+          .arg(Recording::kMaxOffsetSeconds / 3600);
     // ---- App ----
     case Error::ServerUnreachable: return "Can't reach the PerplexPing server. Reconnecting...";
   }

@@ -1,12 +1,14 @@
 // VIEW: one course (AppController::Page::Course). Everyone sees:
-//   * Join Live Session: a Join button for the course's live session, or a
-//     greyed-out "No live session" when there isn't one. If the educator
+//   * Join Live Session: a Join button for the course's live session, or the
+//     grey line "No lecture is live right now." when there isn't one. If the educator
 //     requires the session code, a student types it next to Join,
-//   * Past Sessions: the ended ones as cards (with a search box); double-
-//     click one to open it.
+//   * Past Sessions: the ended ones as cards (with a search box); click one
+//     to open it.
 // The course's educator also sees the
-// course code, starts a session, and renames or deletes sessions. The
-// course's settings are under the navigation bar's cog (CourseSettingsMenu).
+// course code, starts a session, and renames or deletes sessions from a
+// card's "⋯" menu (or a right-click on it). The
+// course's settings are under the cog at the right of the row below the
+// navigation bar (NavBar: "Course settings", CourseSettingsMenu).
 // Which parts show is decided by getRole(); the server checks it again.
 
 #pragma once
@@ -16,6 +18,7 @@
 class QCheckBox;
 class QGroupBox;
 class QLineEdit;
+class QListWidgetItem;
 class CardList;
 class QPushButton;
 class QTimer;
@@ -36,6 +39,8 @@ private:
     void refreshLiveSession(const CourseDetail& detail);  // the Join button and its label
     void copyCourseCode();
     void showCourseCode();  // the button's normal text
+    // The "⋯" menu of a session card: Rename… and Delete….
+    void showSessionMenu(QListWidgetItem* item, const QPoint& globalPos);
     void renameSelected();
     void deleteSelected();
     void onNotice(AppController::Notice notice);
@@ -53,7 +58,8 @@ private:
     QCheckBox* requireCodeBox;  // students must type the session code to join
     QLabel* startError;
 
-    QPushButton* joinButton;   // "Join", or greyed-out "No live session"
+    QPushButton* joinButton;   // "Join", shown only while a session is live
+    QLabel* noLiveLabel;       // "No lecture is live right now."
     QLabel* liveLabel;         // the live session's name and start time
     int liveSessionId = 0;     // what Join opens (0 = none)
     bool needsCode = false;    // Join sends the typed code (joinSession), not openSession
@@ -63,7 +69,5 @@ private:
     QLineEdit* searchEdit;
     CardList* sessionList;
     QLabel* emptyLabel;
-    QPushButton* renameButton;
-    QPushButton* deleteButton;
     QLabel* sessionError;
 };

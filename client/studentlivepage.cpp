@@ -1,7 +1,6 @@
 #include "studentlivepage.h"
 
 #include <QHBoxLayout>
-#include <QInputDialog>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -35,7 +34,9 @@ StudentLivePage::StudentLivePage(AppController* controller, QWidget* parent)
     lostFont.setPointSize(UiFont::kLarge);
     lostFont.setBold(true);
     lostButton->setFont(lostFont);
-    lostButton->setMinimumHeight(90);
+    lostButton->setMinimumHeight(135);  // a big target, easy to hit mid-lecture
+    lostButton->setStyleSheet(UiStyle::kLostButton);
+    lostButton->setCursor(Qt::PointingHandCursor);
     layout->addWidget(lostButton);
     lostError = makeErrorLabel();
     layout->addWidget(lostError);
@@ -43,12 +44,13 @@ StudentLivePage::StudentLivePage(AppController* controller, QWidget* parent)
     // ---- Ask a question ----
     layout->addWidget(makeHeading("Question Box", UiFont::kSubheading));
     questionEdit = new QPlainTextEdit(this);
-    questionEdit->setPlaceholderText("Type a question to save for later...");
+    questionEdit->setPlaceholderText("Ask the professor a question...");
     questionEdit->setMaximumHeight(90);
     layout->addWidget(questionEdit);
     auto* sendRow = new QHBoxLayout;
     sendRow->addStretch();
     auto* sendButton = new QPushButton("Send Question", this);
+    sendButton->setStyleSheet(UiStyle::kPrimaryButton);
     sendRow->addWidget(sendButton);
     layout->addLayout(sendRow);
     questionError = makeErrorLabel();
@@ -57,6 +59,8 @@ StudentLivePage::StudentLivePage(AppController* controller, QWidget* parent)
     // ---- Your items ----
     layout->addWidget(makeHeading("Your Lost presses and questions", UiFont::kSubheading));
     itemList = new QListWidget(this);
+    itemList->setWordWrap(true);  // long questions wrap instead of running off the edge
+    itemList->setTextElideMode(Qt::ElideNone);
     layout->addWidget(itemList, 1);
     auto* itemButtons = new QHBoxLayout;
     itemButtons->addStretch();
@@ -166,8 +170,7 @@ void StudentLivePage::editSelected() {
         return;
     }
     bool ok = false;
-    const QString text = QInputDialog::getMultiLineText(
-        this, "Edit question", "Your question:", QString::fromStdString(question->getText()), &ok);
+    const QString text = askForText("Edit question", "Your question:", QString::fromStdString(question->getText()), &ok);
     if (ok) {
         clearError(itemError);
         controller->editQuestion(id, text);
@@ -182,10 +185,11 @@ void StudentLivePage::deleteSelected() {
     const int id = item->data(Qt::UserRole).toInt();
     clearError(itemError);
     if (item->data(Qt::UserRole + 1).toInt() == kQuestionItem) {
-        if (confirm("Delete question", "Delete this question?")) {
+        if (confirm("Delete question", "Delete this question?", "Delete Question")) {
             controller->deleteQuestion(id);
         }
-    } else if (confirm("Delete Lost press", "Take back this I'm Lost press?")) {
+    } else if (confirm("Delete Lost press", "Take back this I'm Lost press?",
+                       "Delete Lost Press")) {
         controller->deleteLost(id);
     }
 }

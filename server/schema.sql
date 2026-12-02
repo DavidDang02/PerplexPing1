@@ -52,10 +52,7 @@ CREATE TABLE Courses (
     -- educator here" = (educator_id = me). NULL if that account was deleted;
     -- the course then stays, read-only.
     educator_id       INTEGER REFERENCES Users (user_id) ON DELETE SET NULL,
-    created_time      TEXT    NOT NULL,
-    -- The course's Panopto folder, linked once by the educator for "Find
-    -- recording" (rule R6). NULL until linked. Sent only to the educator.
-    panopto_folder_id TEXT    CHECK (panopto_folder_id IS NULL OR length(panopto_folder_id) <= 64)
+    created_time      TEXT    NOT NULL
 );
 
 -- The STUDENTS of each course (joined with the course code). The educator
@@ -93,19 +90,17 @@ CREATE TABLE Sessions (
     end_date         TEXT,
     -- NULL until the educator publishes. Set once, never cleared.
     published_at     TEXT,
-    -- The lecture recording this session lines up with. All three are NULL
+    -- The lecture recording this session lines up with. Both are NULL
     -- until one is attached. recording_offset = seconds into the VIDEO at
     -- which the SESSION started (negative if the session started first).
     recording_url    TEXT,
     recording_offset INTEGER,
-    recording_source TEXT CHECK (recording_source IN ('manual', 'panopto')),
     -- 1: while live, students join only by typing join_code (set by the
     -- educator at the start, so students have to be in class to see it).
     requires_code    INTEGER NOT NULL DEFAULT 0 CHECK (requires_code IN (0, 1)),
     CHECK ((status = 'live') = (end_date IS NULL)),
     CHECK ((status = 'published') = (published_at IS NOT NULL)),
-    CHECK ((recording_url IS NULL) = (recording_offset IS NULL)),
-    CHECK ((recording_url IS NULL) = (recording_source IS NULL))
+    CHECK ((recording_url IS NULL) = (recording_offset IS NULL))
 );
 -- A join code only has to be unique among sessions that are live right now.
 CREATE UNIQUE INDEX idx_sessions_live_code ON Sessions (join_code) WHERE end_date IS NULL;

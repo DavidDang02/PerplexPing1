@@ -151,9 +151,6 @@ public:
     // [S] Deletes the course with its members, sessions, inputs and answers.
     // False if there is no such course.
     Result<bool> deleteCourse(int courseId);
-    // [F5] R6. Saves the course's Panopto folder id; "" unlinks it. False
-    // if there is no such course.
-    Result<bool> setPanoptoFolder(int courseId, const std::string& folderId);
 
     // Adds a student (a CourseMembers row). False if they already are one.
     Result<bool> addStudent(int courseId, int userId, Clock::time_point joinedTime);
@@ -188,6 +185,11 @@ public:
     // The course's educator (if their account still exists), then its
     // students by name (ignoring case).
     Result<std::vector<CourseMember>> listCourseMembers(int courseId);
+    // Questions with no answers in the courses this user teaches, asked in
+    // [askedFrom, askedTo], oldest first.
+    Result<std::vector<UnansweredQuestion>> listUnansweredQuestions(int educatorId,
+                                                                   Clock::time_point askedFrom,
+                                                                   Clock::time_point askedTo);
 
     // Sets end_date and status 'in_review'. False if there is no such
     // session or it is not live.
@@ -255,8 +257,8 @@ private:
     // otherwise PRAGMA user_version.
     int detectVersion();
     bool tableExists(const QString& name);
-    // Adds columns newer than a file's tables (Courses.panopto_folder_id,
-    // Sessions.requires_code), keeping every row.
+    // Adds columns newer than a file's tables (Sessions.requires_code),
+    // keeping every row.
     bool addMissingColumns();
     bool hasColumn(const QString& table, const QString& column);
 
@@ -278,4 +280,6 @@ private:
     QString connectionName;  // unique per object
     QSqlDatabase db;
     int schemaVersion = 0;
+    // True for files made before Dec 1 (see setRecording).
+    bool hasRecordingSource = false;
 };

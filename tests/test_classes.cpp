@@ -43,6 +43,27 @@ TEST_CASE("Recording: an existing start= is replaced, other parameters kept") {
           "https://x/V.aspx?id=a&start=90#notes");
 }
 
+TEST_CASE("Recording: viewer links become player-only embed links for the in-app player") {
+    const std::string options =
+        "&autoplay=true&offerviewer=false&showtitle=false&showbrand=false&interactivity=none";
+    // getLinkAt's output, start= included, keeps its id and start.
+    const Recording rec("https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=abc", 30);
+    CHECK(Recording::toEmbedLink(rec.getLinkAt(100)) ==
+          "https://scu.hosted.panopto.com/Panopto/Pages/Embed.aspx?id=abc&start=120" + options);
+    // Any case of "Viewer.aspx"; other parameters and a #fragment are kept.
+    CHECK(Recording::toEmbedLink("https://x/Panopto/pages/VIEWER.aspx?id=a&start=5#n") ==
+          "https://x/Panopto/pages/Embed.aspx?id=a&start=5" + options + "#n");
+    // Embed options already in the link are replaced, not repeated.
+    CHECK(Recording::toEmbedLink("https://x/Pages/Viewer.aspx?autoplay=false&id=a") ==
+          "https://x/Pages/Embed.aspx?id=a" + options);
+    // No query at all.
+    CHECK(Recording::toEmbedLink("https://x/Pages/Viewer.aspx") ==
+          "https://x/Pages/Embed.aspx?" + options.substr(1));
+    // Not a Panopto viewer page: unchanged.
+    CHECK(Recording::toEmbedLink("https://x/V.aspx?id=a&start=90") == "https://x/V.aspx?id=a&start=90");
+    CHECK(Recording::toEmbedLink("https://youtu.be/abc?t=5") == "https://youtu.be/abc?t=5");
+}
+
 TEST_CASE("Recording::parseTime accepts times, rejects everything else untouched (R3)") {
     long long s = -1;
     CHECK(Recording::parseTime("1:23", s));
@@ -132,7 +153,7 @@ TEST_CASE("Session::askQuestion refuses an empty or too-long question (I3)") {
 
 TEST_CASE("Error: every code survives the trip over the network, and codes are distinct") {
     std::set<std::string> seen;
-    for (int i = static_cast<int>(Error::None); i <= static_cast<int>(Error::PanoptoNoAccess); ++i) {
+    for (int i = static_cast<int>(Error::None); i <= static_cast<int>(Error::TeachesCourse); ++i) {
         const Error error = static_cast<Error>(i);
         const std::string code = getErrorCode(error);
         CAPTURE(code);

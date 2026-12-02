@@ -528,10 +528,11 @@ TEST_CASE("A new file is created at v2 and opens again") {
     CHECK(again.findUserByName("ana").isOk());
 }
 
-TEST_CASE("A v2 file from before the Panopto folder column gets it added, rows kept") {
+TEST_CASE("A file from before Dec 1 (Panopto columns) still saves and clears recordings") {
     QTemporaryDir dir;
     REQUIRE(dir.isValid());
     const QString path = dir.filePath("older.db");
+    int sessionId = 0;
     int courseId = 0;
     {
         Database db(path);
@@ -541,30 +542,31 @@ TEST_CASE("A v2 file from before the Panopto folder column gets it added, rows k
         const auto course = db.createCourse("CSCI 187", "K7M2QX", false, true, prof.value.getId(), system_clock::now());
         REQUIRE(course.isOk());
         courseId = course.value.getId();
+        sessionId = db.createSession(courseId, prof.value.getId(), "Lecture 1", "123456", system_clock::now()).value.getId();
+        REQUIRE(db.setSessionEnd(sessionId, system_clock::now()).isOk());
     }
     {
-        // Make it look like a file from Nov 26: no panopto_folder_id column.
+        // Make it look like a file from Nov 30: it still has the auto-match
+        // columns, and recording_source must be set whenever recording_url is.
         QSqlDatabase raw = QSqlDatabase::addDatabase("QSQLITE", "older-file");
         raw.setDatabaseName(path);
         REQUIRE(raw.open());
         QSqlQuery q(raw);
-        REQUIRE(q.exec("ALTER TABLE Courses DROP COLUMN panopto_folder_id;"));
+        REQUIRE(q.exec("ALTER TABLE Courses ADD COLUMN panopto_folder_id TEXT;"));
+        REQUIRE(q.exec("ALTER TABLE Sessions ADD COLUMN recording_source TEXT "
+                       "CHECK ((recording_url IS NULL) = (recording_source IS NULL));"));
         raw.close();
     }
     QSqlDatabase::removeDatabase("older-file");
 
     Database db(path);
     REQUIRE(db.open().isOk());
-    const auto loaded = db.getCourse(courseId, 0);
-    REQUIRE(loaded.isOk());
-    CHECK(loaded.value.getName() == "CSCI 187");
-    CHECK_FALSE(loaded.value.hasPanoptoFolder());
-    REQUIRE(db.setPanoptoFolder(courseId, "1b2c3d4e-0000-4a5b-8c9d-0123456789ab").value);
-    CHECK(db.getCourse(courseId, 0).value.getPanoptoFolderId() == "1b2c3d4e-0000-4a5b-8c9d-0123456789ab");
-    REQUIRE(db.setPanoptoFolder(courseId, "").isOk());
-    CHECK_FALSE(db.getCourse(courseId, 0).value.hasPanoptoFolder());
-    // The added column keeps the same 64-character limit as a new file's.
-    CHECK_FALSE(db.setPanoptoFolder(courseId, std::string(65, 'a')).isOk());
+    CHECK(db.getCourse(courseId, 0).value.getName() == "CSCI 187");
+    REQUIRE(db.setRecording(sessionId, Recording("https://scu.hosted.panopto.com/v?id=a", 30)).value);
+    REQUIRE(db.getSession(sessionId).value.getRecording() != nullptr);
+    CHECK(db.getSession(sessionId).value.getRecording()->getOffsetSeconds() == 30);
+    REQUIRE(db.clearRecording(sessionId).value);
+    CHECK(db.getSession(sessionId).value.getRecording() == nullptr);
 }
 }
 

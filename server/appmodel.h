@@ -135,6 +135,15 @@ public:
     // (ignoring case).
     Result<std::vector<Course>> getCourses() const;
 
+    // How long a question may wait for an answer before its educator is
+    // told, and how far back that is looked for (older ones are let go).
+    static constexpr std::chrono::hours kUnansweredAfter = SessionQuestion::kUnansweredAfter;
+    static constexpr std::chrono::hours kUnansweredLookback = SessionQuestion::kUnansweredLookback;
+    // Questions in the courses this user teaches that have had no answer for
+    // kUnansweredAfter, and reached that within kUnansweredLookback; oldest
+    // first. Empty for a user who teaches nothing.
+    Result<std::vector<UnansweredQuestion>> getOverdueQuestions() const;
+
     // [F2] C5. The course and its sessions, newest first. For a student,
     // sessions in review are placeholders (S12: counts 0, no recording
     // flag). ([S] plus the member list when the user is an educator of it.)
@@ -147,12 +156,6 @@ public:
 
     // [S] C9. Educator only. Deletes the course with everything in it.
     Error deleteCourse(int courseId);
-
-    // [F5] R6. Educator only. Remembers which Panopto folder holds this
-    // course's recordings, for "Find recording". The app works the id out
-    // from a lecture link the educator pastes; "" unlinks it.
-    // PanoptoFolderInvalid if it isn't a folder id.
-    Result<Course> linkPanoptoFolder(int courseId, const std::string& folderId);
 
     // The logged-in user's role in a course, worked out every time from
     // Courses.educator_id and CourseMembers, never saved: Educator if they
@@ -241,21 +244,10 @@ public:
     // session has ended (in review or published). Returns raw details (no
     // inputs) with the recording.
     Result<Session> attachRecording(int sessionId, const std::string& url,
-                                    long long offsetSeconds, RecordingSource source);
+                                    long long offsetSeconds);
 
     // [F5] R1. No error if there was none.
     Result<Session> removeRecording(int sessionId);
-
-    // [F5] R1, R6 ("Auto-match recording"). `candidates` is what the app got
-    // from Panopto for the course's folder. Picks the first one that
-    // overlaps the session (Recording::findOverlapping with the session's
-    // stored start and end), works out the offset
-    // (Recording::getOffsetBetween) and attaches it with source Panopto.
-    // RecordingNotReady if none overlaps (Panopto is still processing, or
-    // the lecture was not recorded); RecordingOffsetInvalid if the match is
-    // more than a day off (bad Panopto data). Nothing changes on an error.
-    Result<Session> matchRecording(int sessionId,
-                                   const std::vector<RecordingCandidate>& candidates);
 
 private:
     // now() cut to whole seconds.

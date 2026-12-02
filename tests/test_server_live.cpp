@@ -1,6 +1,6 @@
 // Server tests with several apps connected at once: the requests that go
-// through AppModel and the live pushes (CONTRACT.md 6, "Broadcast to
-// others"; section 8: "two fake clients see the right broadcasts").
+// through AppModel and the live pushes to everyone else allowed to see a
+// change: two or more fake apps each see the right broadcasts.
 // Each test case has its own server and its own in-memory database.
 
 #include "doctest.h"
@@ -15,6 +15,7 @@
 #include <QUrl>
 #include <QWebSocket>
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -531,4 +532,61 @@ TEST_CASE("Notifications: students hear when a session is published") {
         CHECK((*published)[Field::kName].toString() == QStringLiteral("Lecture 1"));
     }
     CHECK(room.prof->getsNo(Reply::kSessionPublished));
+}
+
+TEST_CASE("Notifications: students hear when a session goes live") {
+    Room room;
+    REQUIRE(room.prof->send(Request::kEndSession, fields({{Field::kSessionId, room.sessionId}}))[Field::kOk].toBool());
+    const QJsonObject started = room.prof->send(Request::kStartSession,
+        fields({{Field::kCourseId, room.courseId},
+                {Field::kName, QStringLiteral("Lecture 2")}}));
+    REQUIRE(started[Field::kOk].toBool());
+    const int newSessionId = started[Field::kData].toObject()[Field::kSessionId].toInt();
+    for (FakeApp* student : {room.ana.get(), room.bob.get()}) {
+        const auto live = student->waitPush(Reply::kSessionStarted);
+        REQUIRE(live.has_value());
+        CHECK((*live)[Field::kCourseId].toInt() == room.courseId);
+        CHECK((*live)[Field::kSessionId].toInt() == newSessionId);
+        CHECK((*live)[Field::kName].toString() == QStringLiteral("Lecture 2"));
+    }
+    CHECK(room.prof->getsNo(Reply::kSessionStarted));  // the educator started it
+}
+
+TEST_CASE("Notifications: the educator hears of questions unanswered for 24 hours, once") {
+    Room room;
+    const int anaId = room.db.findUserByName("ana").value.getId();
+    const auto now = std::chrono::system_clock::now();
+    using std::chrono::hours;
+    REQUIRE(room.db.addQuestion(room.sessionId, anaId, now - hours(25), "Overdue?").isOk());
+    REQUIRE(room.db.addQuestion(room.sessionId, anaId, now - hours(2), "Too new?").isOk());
+    REQUIRE(room.db.addQuestion(room.sessionId, anaId, now - hours(24 * 10), "Too old?").isOk());
+    const auto answered = room.db.addQuestion(room.sessionId, anaId, now - hours(30), "Answered?");
+    REQUIRE(answered.isOk());
+    REQUIRE(room.db.addAnswer(answered.value.getId(), anaId, "Yes", now - hours(29)).isOk());
+
+    // While the session is live its questions can't be answered yet: no alert.
+    FakeApp profLive(room.server->port());
+    REQUIRE(profLive.send(Request::kLogin,
+        fields({{Field::kName, QStringLiteral("prof")}, {Field::kPassword, QStringLiteral("password123")}}))[Field::kOk].toBool());
+    CHECK(profLive.getsNo(Reply::kQuestionUnanswered));
+    REQUIRE(room.db.setSessionEnd(room.sessionId, now - hours(1)).isOk());
+
+    // The educator logs in on another app: told about the one overdue question.
+    FakeApp profAgain(room.server->port());
+    const QJsonObject login = profAgain.send(Request::kLogin,
+        fields({{Field::kName, QStringLiteral("prof")}, {Field::kPassword, QStringLiteral("password123")}}));
+    REQUIRE(login[Field::kOk].toBool());
+    const auto overdue = profAgain.waitPush(Reply::kQuestionUnanswered);
+    REQUIRE(overdue.has_value());
+    CHECK((*overdue)[Field::kCourseId].toInt() == room.courseId);
+    CHECK((*overdue)[Field::kSessionId].toInt() == room.sessionId);
+    CHECK((*overdue)[Field::kName].toString() == QStringLiteral("Lecture 1"));
+    CHECK((*overdue)[Field::kText].toString() == QStringLiteral("Overdue?"));
+    CHECK(profAgain.getsNo(Reply::kQuestionUnanswered));  // only that one
+
+    // A student logging in isn't told.
+    FakeApp anaAgain(room.server->port());
+    REQUIRE(anaAgain.send(Request::kLogin,
+        fields({{Field::kName, QStringLiteral("ana")}, {Field::kPassword, QStringLiteral("password123")}}))[Field::kOk].toBool());
+    CHECK(anaAgain.getsNo(Reply::kQuestionUnanswered));
 }

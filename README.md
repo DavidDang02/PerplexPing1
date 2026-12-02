@@ -57,18 +57,13 @@ cmake -B build && cmake --build build
 
 If the app shows **Can't reach the server**, the server isn't running (or the host/port differ). The app keeps trying every 2 seconds and logs you back in by itself when it's back.
 
-## Panopto (optional, educators)
+## Demo data
 
-Without this the app works fully; only **Find recording** says Panopto isn't set up, and pasting a recording link still works.
+To try it (or grade it) with a class already set up: after building, `python3 scripts/seed_demo.py build/demo.db` writes a demo course with an educator, three students and a published lecture, then start the server with `--db build/demo.db`. The logins, a one-computer and a two-computer (e.g. Tailscale) setup, and a short tour are in [docs/DEMO_DATA.md](docs/DEMO_DATA.md).
 
-1. You need the client id of a Panopto API client (made in Panopto under your user settings → API Clients) whose redirect URL is `http://localhost:8080/callback`.
-2. Create a file named `.env` in the folder you start the app from (it is git-ignored, never commit it):
-   ```
-   PANOPTO_HOST=santaclarauniversity.hosted.panopto.com
-   PANOPTO_CLIENT_ID=<your client id>
-   ```
-   (or set the same names as environment variables). The app reads only these two (and an optional `PANOPTO_REDIRECT_URL`). It needs **no client secret**: sign-in uses OAuth 2 with PKCE in your browser, so the app never sees your SCU password and the server never sees any Panopto token.
-3. In a course, open an ended session → **Link Panopto folder** → sign in → paste any lecture link of the course. From then on, **Find recording** lines up each lecture's recording by itself (Panopto may take a while after class to post it; press again later if it isn't there yet).
+## Recordings (Panopto)
+
+No setup or API keys are needed. After a lecture, the educator opens the ended session, pastes the lecture's Panopto link in the **Recording** card and types where the session starts in the video (e.g. `4:30`, blank for 0:00). The recording then plays inside the app; the first time, Panopto asks you to sign in with your SCU account in a small window, and the app remembers it.
 
 ## Tests
 ```
@@ -83,7 +78,7 @@ or run `./build/db_tests`, `./build/server_tests` and `./build/app_tests` (add `
 1. **Create course**; share its 6-character course code with the class.
 2. In the course, **Start session**; put the 6-digit session code on the board.
 3. Watch the counts and the timeline live; press **End session** at the end.
-4. In review: answer questions, remove any you don't want shown, **Find recording** (or paste the link), then **Publish**.
+4. In review: answer questions, remove any you don't want shown, paste the recording link, then **Publish**.
 
 **Student:**
 1. **Join course** with the course code. When the educator starts a session, open the course and press **Join** (type the session code if the educator requires it).
@@ -94,7 +89,7 @@ Data is saved by the server in `perplexping.db` (or the `--db` path). If the ser
 
 ## More detail
 - What users can do and the rules (limits, case): [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
-- How the code is organized (MVC, every class, Panopto, tests): [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md)
-- Messages between app and server, and the page interface: [docs/CONTRACT.md](docs/CONTRACT.md)
+- How the code is organized (MVC, every class, recordings, tests): [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md)
+- Messages between app and server: `server/protocol.h`
 
 Passwords are stored only as salted PBKDF2 hashes on the server; the app never touches the database. API keys and tokens never go in the repo or to the server.

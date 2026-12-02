@@ -1,4 +1,4 @@
-// NEW CONTRACT PROTOCOL: JSON <-> model object conversion.
+// Protocol: JSON <-> model object conversion.
 // Compiled into BOTH the app and the server. Uses Qt Core only.
 
 #include "protocol.h"
@@ -59,9 +59,6 @@ QJsonObject toJson(const Course& course) {
     obj[Field::kRole] = toText(course.getRole());
     if (course.getLiveSessionId() != 0) {
         obj[Field::kLiveSessionId] = course.getLiveSessionId();
-    }
-    if (course.hasPanoptoFolder()) {
-        obj[Field::kPanoptoFolderId] = QString::fromStdString(course.getPanoptoFolderId());
     }
     QJsonArray students;
     for (int id : course.getStudentIds()) {
@@ -200,43 +197,9 @@ QJsonObject toJson(const Recording& recording) {
     QJsonObject obj;
     obj[Field::kUrl] = QString::fromStdString(recording.getViewerUrl());
     obj[Field::kOffsetSeconds] = recording.getOffsetSeconds();
-    obj[Field::kSource] = toText(recording.getSource());
     return obj;
 }
 
-
-// ---- Recording candidates (checkRecording) ----
-
-QJsonObject toJson(const RecordingCandidate& candidate) {
-    QJsonObject obj;
-    obj[Field::kUrl] = QString::fromStdString(candidate.viewerUrl);
-    obj[Field::kName] = QString::fromStdString(candidate.name);
-    obj[Field::kStartTime] = toMs(candidate.start);
-    obj[Field::kDurationSeconds] = candidate.durationSeconds;
-    return obj;
-}
-
-QJsonArray toJson(const std::vector<RecordingCandidate>& candidates) {
-    QJsonArray arr;
-    for (const auto& candidate : candidates) {
-        arr.append(toJson(candidate));
-    }
-    return arr;
-}
-
-std::vector<RecordingCandidate> candidatesFromJson(const QJsonArray& json) {
-    std::vector<RecordingCandidate> candidates;
-    for (const QJsonValue& value : json) {
-        const QJsonObject obj = value.toObject();
-        RecordingCandidate candidate;
-        candidate.viewerUrl = obj[Field::kUrl].toString().toStdString();
-        candidate.name = obj[Field::kName].toString().toStdString();
-        candidate.start = fromMs(obj[Field::kStartTime].toInteger());
-        candidate.durationSeconds = obj[Field::kDurationSeconds].toInteger();
-        candidates.push_back(std::move(candidate));
-    }
-    return candidates;
-}
 
 // ---- Participant ----
 
@@ -312,20 +275,6 @@ CourseRole roleFromText(const QString& text) {
     if (text == "educator") return CourseRole::Educator;
     if (text == "student") return CourseRole::Student;
     return CourseRole::None;
-}
-
-QString toText(RecordingSource source) {
-    switch (source) {
-        case RecordingSource::Manual: return QStringLiteral("manual");
-        case RecordingSource::Panopto: return QStringLiteral("panopto");
-        default: return QString();
-    }
-}
-
-RecordingSource sourceFromText(const QString& text) {
-    if (text == "manual") return RecordingSource::Manual;
-    if (text == "panopto") return RecordingSource::Panopto;
-    return RecordingSource::Manual;
 }
 
 QString toText(SessionStatus status) {
@@ -416,7 +365,6 @@ Course courseFromJson(const QJsonObject& json) {
     course.setCreatedTime(timeField(json, Field::kCreatedTime));
     course.setRole(roleFromText(json[Field::kRole].toString()));
     course.setLiveSessionId(json[Field::kLiveSessionId].toInt(0));
-    course.setPanoptoFolderId(json[Field::kPanoptoFolderId].toString().toStdString());
     course.setStudentIds(intsFromJson(json[Field::kStudentIds].toArray()));
     course.setSessionIds(intsFromJson(json[Field::kSessionIds].toArray()));
     return course;
@@ -475,8 +423,7 @@ SessionQuestion questionFromJson(const QJsonObject& json) {
 
 Recording recordingFromJson(const QJsonObject& json) {
     return Recording(json[Field::kUrl].toString().toStdString(),
-                     json[Field::kOffsetSeconds].toInteger(0),
-                     sourceFromText(json[Field::kSource].toString()));
+                     json[Field::kOffsetSeconds].toInteger(0));
 }
 
 Session sessionFromJson(const QJsonObject& json) {

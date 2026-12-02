@@ -12,7 +12,7 @@
 
 TEST_CASE("ViewText: every Error has its own sentence") {
     for (int i = static_cast<int>(Error::None) + 1;
-         i <= static_cast<int>(Error::PanoptoNoAccess); ++i) {
+         i <= static_cast<int>(Error::TeachesCourse); ++i) {
         const Error error = static_cast<Error>(i);
         CAPTURE(getErrorCode(error));
         const QString text = ViewText::getErrorText(error);
@@ -62,6 +62,15 @@ TEST_CASE("ViewText: bell notifications") {
     CHECK(ViewText::formatNotification(n) == QString("A new session was published in CSCI 187: Lecture 1"));
     n.courseName = "";
     CHECK(ViewText::formatNotification(n) == QString("A new session was published in your course: Lecture 1"));
+    n.kind = AppNotification::Kind::SessionStarted;
+    CHECK(ViewText::formatNotification(n) == QString("A session just went live in your course: Lecture 1"));
+    n.courseName = "CSCI 187";
+    CHECK(ViewText::formatNotification(n) == QString("A session just went live in CSCI 187: Lecture 1"));
+    n.kind = AppNotification::Kind::QuestionUnanswered;
+    n.questionText = "Why is the sky blue?";
+    CHECK(ViewText::formatNotification(n) ==
+          QString("\"Why is the sky blue?\" has gone unanswered for 24 hours in Lecture 1"));
+    n.courseName = "";
 
     const auto now = Session::Clock::now();
     CHECK(ViewText::formatTimeAgo(now - std::chrono::seconds(20), now) == QString("Just now"));
@@ -91,12 +100,12 @@ TEST_CASE("ViewText: course and session cards") {
     session.status = SessionStatus::Live;
     session.lostCount = 3;
     session.questionCount = 1;
-    CHECK(ViewText::formatSessionCardDetail(session) == when + "\nLost: 3  ·  Questions: 1");
+    CHECK(ViewText::formatSessionCardDetail(session) == when + "\nQuestions: 1");
 
     session.status = SessionStatus::Published;
     session.endTime = t0 + std::chrono::minutes(50);
     CHECK(ViewText::formatSessionCardDetail(session) ==
-          when + "  ·  50 min\nLost: 3  ·  Questions: 1");
+          when + "  ·  50 min\nQuestions: 1");
 
     // A student's empty review placeholder: just when.
     session.status = SessionStatus::InReview;
@@ -146,4 +155,16 @@ TEST_CASE("ViewText: the live session next to Join") {
     session.startTime = std::chrono::system_clock::time_point(
         std::chrono::milliseconds(start.toMSecsSinceEpoch()));
     CHECK(ViewText::formatLiveSessionLabel(session) == "Lecture 3  ·  started 2:15 PM");
+}
+
+TEST_CASE("ViewText: a live question puts who and when first, so a long question can't hide the name") {
+    using Clock = Session::Clock;
+    const Clock::time_point start{std::chrono::seconds(1000)};
+    Session session(1, 1, start);
+    SessionQuestion question(start + std::chrono::seconds(754),
+                             std::string(300, 'x'));  // far longer than a row
+    question.setAuthor(7, "ana");
+    const QString row = ViewText::formatLiveQuestion(session, question);
+    CHECK(row.startsWith("ana  ·  12:34\n"));
+    CHECK(row.endsWith(QString(300, 'x')));
 }

@@ -2,9 +2,10 @@
 
 #include <algorithm>
 
+#include <QDateTime>
 #include <QJsonArray>
+#include <QStringList>
 
-#include "panoptoclient.h"
 #include "protocol.h"
 #include "recording.h"
 #include "serverclient.h"
@@ -22,16 +23,15 @@ bool isGuarded(const QString& type) {
         Request::kJoinCourse,    Request::kStartSession,  Request::kJoinSession,
         Request::kEndSession,    Request::kPublishSession, Request::kAddLost,
         Request::kAddQuestion,   Request::kAddAnswer,     Request::kDeleteAccount,
-        Request::kDeleteCourse,  Request::kCheckRecording, Request::kLinkPanoptoFolder,
-        Request::kAttachRecording,
+        Request::kDeleteCourse,  Request::kAttachRecording,
     };
     return guarded.count(type) > 0;
 }
 
 }  // namespace
 
-AppController::AppController(ServerClient* client, PanoptoClient* panopto, QObject* parent)
-    : QObject(parent), client(client), panopto(panopto) {
+AppController::AppController(ServerClient* client, QObject* parent)
+    : QObject(parent), client(client) {
     connect(client, &ServerClient::pushReceived, this, &AppController::onPush);
     connect(client, &ServerClient::connectionChanged, this, &AppController::onConnectionChanged);
     connected = client->isConnected();
@@ -77,14 +77,6 @@ std::vector<Timeline::Bucket> AppController::getTimeline() const {
 
 CourseRole AppController::getRole() const {
     return course ? course->course.getRole() : CourseRole::None;
-}
-
-QString AppController::getPanoptoFolderName() const {
-    if (!course || !course->course.hasPanoptoFolder()) {
-        return {};
-    }
-    const auto found = folderNames.find(course->course.getId());
-    return found == folderNames.end() ? QString() : found->second;
 }
 
 bool AppController::isOpen(int sessionId) const {
@@ -171,6 +163,18 @@ QString settingsKey(int userId, int courseId, const char* name) {
 
 void AppController::setSettingsStore(QSettings* store) { settingsStore = store; }
 
+namespace {
+// Each setting and the name it is kept under between runs.
+const std::pair<const char*, bool NotificationSettings::*> kSettingFields[] = {
+    {"sessionPublished", &NotificationSettings::sessionPublished},
+    {"questionAnswered", &NotificationSettings::questionAnswered},
+    {"sessionStarted", &NotificationSettings::sessionStarted},
+    {"studentJoinedSession", &NotificationSettings::studentJoinedSession},
+    {"studentJoinedCourse", &NotificationSettings::studentJoinedCourse},
+    {"questionUnanswered", &NotificationSettings::questionUnanswered},
+};
+}  // namespace
+
 NotificationSettings AppController::getNotificationSettings(int courseId) const {
     if (!user) {
         return {};
@@ -181,14 +185,49 @@ NotificationSettings AppController::getNotificationSettings(int courseId) const 
     }
     NotificationSettings settings;
     if (settingsStore) {
-        settings.sessionPublished =
-            settingsStore->value(settingsKey(user->getId(), courseId, "sessionPublished"), true).toBool();
-        settings.questionAnswered =
-            settingsStore->value(settingsKey(user->getId(), courseId, "questionAnswered"), true).toBool();
-        settings.studentJoinedSession =
-            settingsStore->value(settingsKey(user->getId(), courseId, "studentJoinedSession"), true).toBool();
+        for (const auto& [name, field] : kSettingFields) {
+            settings.*field = settingsStore->value(settingsKey(user->getId(), courseId, name), true).toBool();
+        }
     }
     return settings;
+}
+
+bool AppController::markUnansweredSeen(int questionId) {
+    if (!user) {
+        return false;
+    }
+    const int userId = user->getId();
+    pruneUnansweredSeen(userId);
+    const QString key = QString("notifications/user%1/unansweredSeen/q%2").arg(userId).arg(questionId);
+    if (seenUnanswered.count({userId, questionId}) != 0 ||
+        (settingsStore && settingsStore->contains(key))) {
+        return false;
+    }
+    seenUnanswered.insert({userId, questionId});
+    if (settingsStore) {
+        // When it was seen, so pruneUnansweredSeen can let it go later.
+        settingsStore->setValue(key, QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    }
+    return true;
+}
+
+void AppController::pruneUnansweredSeen(int userId) {
+    if (!settingsStore || !prunedSeenUsers.insert(userId).second) {
+        return;  // no store, or already done this run
+    }
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    settingsStore->beginGroup(QString("notifications/user%1/unansweredSeen").arg(userId));
+    const QStringList keys = settingsStore->childKeys();
+    for (const QString& key : keys) {
+        const QDateTime seenAt = QDateTime::fromString(settingsStore->value(key).toString(), Qt::ISODate);
+        if (!seenAt.isValid()) {
+            // Saved before dates were kept ("true"): start its clock now.
+            settingsStore->setValue(key, now.toString(Qt::ISODate));
+        } else if (seenAt.daysTo(now) > kUnansweredSeenKeepDays) {
+            settingsStore->remove(key);
+        }
+    }
+    settingsStore->endGroup();
 }
 
 void AppController::setNotificationSettings(int courseId, NotificationSettings settings) {
@@ -197,12 +236,9 @@ void AppController::setNotificationSettings(int courseId, NotificationSettings s
     }
     notificationSettings[{user->getId(), courseId}] = settings;
     if (settingsStore) {
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "sessionPublished"),
-                                settings.sessionPublished);
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "questionAnswered"),
-                                settings.questionAnswered);
-        settingsStore->setValue(settingsKey(user->getId(), courseId, "studentJoinedSession"),
-                                settings.studentJoinedSession);
+        for (const auto& [name, field] : kSettingFields) {
+            settingsStore->setValue(settingsKey(user->getId(), courseId, name), settings.*field);
+        }
     }
     emit stateChanged();
 }
@@ -844,7 +880,7 @@ void AppController::attachRecording(const QString& url, const QString& startsAt)
     const int sessionId = session->getId();
     request(Request::kAttachRecording,
         {{Field::kSessionId, sessionId}, {Field::kUrl, url},
-         {Field::kOffsetSeconds, offset}, {Field::kSource, toText(RecordingSource::Manual)}},
+         {Field::kOffsetSeconds, offset}},
         [this, sessionId](const QJsonObject& data) {
             if (isOpen(sessionId)) {
                 setSessionFromJson(data);
@@ -865,91 +901,6 @@ void AppController::removeRecording() {
         }
         emit notice(Notice::RecordingRemoved);
         emit stateChanged();
-    });
-}
-
-void AppController::linkPanoptoFolder(const QString& lectureLink) {
-    if (!course) {
-        return;
-    }
-    if (!panopto) {
-        emit requestFailed(Request::kLinkPanoptoFolder, Error::PanoptoNotConfigured);
-        return;
-    }
-    const int courseId = course->course.getId();
-    auto findAndLink = [this, courseId, lectureLink] {
-        panopto->findFolderOfLink(lectureLink, [this, courseId](Error error, const QString& folderId,
-                                                                 const QString& folderName) {
-            if (error != Error::None) {
-                emit requestFailed(Request::kLinkPanoptoFolder, error);
-                return;
-            }
-            request(Request::kLinkPanoptoFolder, {{Field::kCourseId, courseId}, {Field::kFolderId, folderId}},
-                [this, courseId, folderName](const QJsonObject&) {
-                    folderNames[courseId] = folderName;
-                    emit notice(Notice::PanoptoLinked);
-                    refreshCourse();
-                });
-        });
-    };
-    if (panopto->isSignedIn()) {
-        findAndLink();
-        return;
-    }
-    panopto->signIn([this, findAndLink](Error error) {
-        if (error != Error::None) {
-            emit requestFailed(Request::kLinkPanoptoFolder, error);
-            return;
-        }
-        findAndLink();
-    });
-}
-
-void AppController::findRecording() {
-    if (!session || !course) {
-        return;
-    }
-    if (!panopto) {
-        emit requestFailed(Request::kCheckRecording, Error::PanoptoNotConfigured);
-        return;
-    }
-    const QString folderId = QString::fromStdString(course->course.getPanoptoFolderId());
-    if (folderId.isEmpty()) {
-        emit requestFailed(Request::kCheckRecording, Error::PanoptoFolderNotLinked);
-        return;
-    }
-    const int sessionId = session->getId();
-    auto listAndMatch = [this, folderId, sessionId] {
-        panopto->listRecordings(folderId, [this, sessionId](Error error,
-                                                            const std::vector<RecordingCandidate>& found) {
-            if (error != Error::None) {
-                emit requestFailed(Request::kCheckRecording, error);
-                return;
-            }
-            // Newest first; the server takes at most kMaxCandidates.
-            std::vector<RecordingCandidate> candidates(found.begin(),
-                found.begin() + std::min<size_t>(found.size(), kMaxCandidates));
-            request(Request::kCheckRecording,
-                {{Field::kSessionId, sessionId}, {Field::kCandidates, toJson(candidates)}},
-                [this, sessionId](const QJsonObject& data) {
-                    if (session && session->getId() == sessionId) {
-                        setSessionFromJson(data);
-                    }
-                    emit notice(Notice::RecordingAttached);
-                    emit stateChanged();
-                });
-        });
-    };
-    if (panopto->isSignedIn()) {
-        listAndMatch();
-        return;
-    }
-    panopto->signIn([this, listAndMatch](Error error) {
-        if (error != Error::None) {
-            emit requestFailed(Request::kCheckRecording, error);
-            return;
-        }
-        listAndMatch();
     });
 }
 
@@ -1050,6 +1001,9 @@ void AppController::onPush(const QJsonObject& push) {
         participants = std::move(fresh);
         emit participantsChanged();
     } else if (type == Reply::kStudentJoined) {
+        if (!getNotificationSettings(courseId).studentJoinedCourse) {
+            return;
+        }
         AppNotification n;
         n.kind = AppNotification::Kind::StudentJoinedCourse;
         n.courseId = courseId;
@@ -1073,6 +1027,32 @@ void AppController::onPush(const QJsonObject& push) {
         }
         AppNotification n;
         n.kind = AppNotification::Kind::QuestionAnswered;
+        n.courseId = courseId;
+        n.sessionId = sessionId;
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        n.questionText = push[Field::kText].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kSessionStarted) {
+        if (!getNotificationSettings(courseId).sessionStarted) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::SessionStarted;
+        n.courseId = courseId;  // no session id: it opens the course page
+        n.courseName = getCourseName(courseId);
+        n.sessionName = push[Field::kName].toString().toStdString();
+        addNotification(n);
+    } else if (type == Reply::kQuestionUnanswered) {
+        // Already in the bell at an earlier login, or turned off: nothing.
+        // It is marked seen either way, so turning the setting back on
+        // doesn't bring up a week of old questions at once.
+        const bool firstTime = markUnansweredSeen(push[Field::kQuestionId].toInt());
+        if (!firstTime || !getNotificationSettings(courseId).questionUnanswered) {
+            return;
+        }
+        AppNotification n;
+        n.kind = AppNotification::Kind::QuestionUnanswered;
         n.courseId = courseId;
         n.sessionId = sessionId;
         n.courseName = getCourseName(courseId);

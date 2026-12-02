@@ -38,11 +38,20 @@ protected:
     QLabel* makeErrorLabel();
     static void setError(QLabel* label, Error error);
     static void clearError(QLabel* label);
+    // Shows a message the page itself found (not a server Error) in an
+    // error label, e.g. "Type a course code first."
+    static void setErrorText(QLabel* label, const QString& text);
     // A bold heading label (UiFont::kSubheading for a section inside a page).
     QLabel* makeHeading(const QString& text, int pointSize = UiFont::kHeading);
-    // "Are you sure?" Yes/No box; true on Yes. Required before every
-    // destructive slot (CONTRACT.md 7, step 6).
-    bool confirm(const QString& title, const QString& text);
+    // "Are you sure?" box with Cancel and a red button named `actionLabel`;
+    // true only when that button is clicked. Required before every
+    // destructive slot. See confirmDestructive().
+    bool confirm(const QString& title, const QString& text, const QString& actionLabel,
+                 bool destructive = true);
+    // Asks for a longer text (editing a question or an answer) in a dialog
+    // wide enough to read it: a multi-line box that wraps. `ok` is false on
+    // Cancel.
+    QString askForText(const QString& title, const QString& label, const QString& text, bool* ok);
 
     AppController* controller;
 

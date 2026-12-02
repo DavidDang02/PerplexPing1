@@ -1,17 +1,21 @@
-// VIEW: the dropdown under the navigation bar's cog, shown inside a course
+// VIEW: the dropdown under the cog in the navigation bar's course row, shown inside a course
 // (its page and its sessions). It acts on the open course.
 //
 //   +--------------------------------------------------+
 //   | Course Settings                  (educator only) |
+//   | Change course name                               |
 //   | [Course name                                   ] |
 //   | [x] Anonymous: ...                               |
 //   | [ ] Questions shared: ...                        |
 //   | [Save Settings]               [Delete Course...] |
 //   | ------------------------------------------------ |
 //   | Notifications                                    |
+//   | [x] Session went live               (students)   |
 //   | [x] Session published               (students)   |
 //   | [x] Your questions answered         (students)   |
-//   | [x] Student joined                  (educator)   |
+//   | [x] Student joined the course       (educator)   |
+//   | [x] Student joined a live session   (educator)   |
+//   | [x] Question unanswered for 24 h    (educator)   |
 //   +--------------------------------------------------+
 //
 // Course settings are saved with Save Settings (the server checks the
@@ -71,4 +75,7 @@ private:
     QCheckBox* sessionPostedBox;
     QCheckBox* answeredBox;
     QCheckBox* joinedBox;       // educator: students joining the live session
+    QCheckBox* sessionLiveBox;  // students: a session went live
+    QCheckBox* joinedCourseBox; // educator: students joining the course
+    QCheckBox* unansweredBox;   // educator: a question unanswered for 24 hours
 };
