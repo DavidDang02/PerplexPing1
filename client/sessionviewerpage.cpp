@@ -218,7 +218,14 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     manualForm->addRow("Session starts at", startsAtEdit);
     changeLayout->addLayout(manualForm);
     auto* attachButton = new QPushButton("Attach", changeArea);
-    changeLayout->addWidget(attachButton, 0, Qt::AlignRight);
+    // Cancel only while changing an attached recording: it folds the form
+    // away again and keeps the recording as it was.
+    cancelChangeButton = new QPushButton("Cancel", changeArea);
+    auto* attachRow = new QHBoxLayout;
+    attachRow->addStretch();
+    attachRow->addWidget(cancelChangeButton);
+    attachRow->addWidget(attachButton);
+    changeLayout->addLayout(attachRow);
     recordingError = makeErrorLabel();
     recordingLayout->addWidget(recordingError);
     leftLayout->addWidget(recordingBox);
@@ -371,6 +378,23 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     connect(changeRecordingButton, &QPushButton::clicked, this, [this] {
         changingRecording = true;
         if (const auto& session = this->controller->getOpenSession()) {
+            // Start from the attached link and offset, so a small fix (the
+            // start time) doesn't mean pasting the link again.
+            if (const Recording* recording = session->getRecording()) {
+                const long long offset = recording->getOffsetSeconds();
+                urlEdit->setText(QString::fromStdString(recording->getViewerUrl()));
+                startsAtEdit->setText(offset < 0 ? "-" + ViewText::formatOffset(-offset)
+                                                 : ViewText::formatOffset(offset));
+            }
+            refreshRecordingCard(*session, true);
+        }
+    });
+    connect(cancelChangeButton, &QPushButton::clicked, this, [this] {
+        changingRecording = false;
+        urlEdit->clear();
+        startsAtEdit->clear();
+        clearError(recordingError);
+        if (const auto& session = this->controller->getOpenSession()) {
             refreshRecordingCard(*session, true);
         }
     });
@@ -501,6 +525,7 @@ void SessionViewerPage::refreshRecordingCard(const Session& session, bool educat
     removeRecordingButton->setVisible(recording != nullptr);
     changeRecordingButton->setVisible(recording != nullptr && !changingRecording);
     changeArea->setVisible(recording == nullptr || changingRecording);
+    cancelChangeButton->setVisible(recording != nullptr && changingRecording);
 }
 
 void SessionViewerPage::refreshQuestions(const Session& session, bool educator) {

@@ -82,6 +82,7 @@ private:
     QLabel* recordingLabel;
     QPushButton* removeRecordingButton;
     QPushButton* changeRecordingButton;  // shows changeArea when a recording is attached
+    QPushButton* cancelChangeButton;     // folds changeArea away again, keeping the recording
     QWidget* changeArea;                 // paste a link
     bool changingRecording = false;
     QLineEdit* urlEdit;
