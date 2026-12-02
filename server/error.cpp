@@ -9,7 +9,7 @@ struct ErrorEntry {
     const char* code;
 };
 
-constexpr std::array<ErrorEntry, 58> kErrorTable = {{
+constexpr std::array<ErrorEntry, 49> kErrorTable = {{
     {Error::None, "None"},
     {Error::BadRequest, "BadRequest"},
     {Error::UnknownRequest, "UnknownRequest"},
@@ -58,16 +58,7 @@ constexpr std::array<ErrorEntry, 58> kErrorTable = {{
     {Error::NotYourAnswer, "NotYourAnswer"},
     {Error::RecordingUrlInvalid, "RecordingUrlInvalid"},
     {Error::RecordingOffsetInvalid, "RecordingOffsetInvalid"},
-    {Error::PanoptoFolderInvalid, "PanoptoFolderInvalid"},
-    {Error::PanoptoNotConfigured, "PanoptoNotConfigured"},
-    {Error::PanoptoSignInFailed, "PanoptoSignInFailed"},
-    {Error::PanoptoLinkInvalid, "PanoptoLinkInvalid"},
-    {Error::PanoptoUnreachable, "PanoptoUnreachable"},
-    {Error::PanoptoFolderNotLinked, "PanoptoFolderNotLinked"},
-    {Error::PanoptoPortBusy, "PanoptoPortBusy"},
-    {Error::PanoptoNoAccess, "PanoptoNoAccess"},
     {Error::TeachesCourse, "TeachesCourse"},
-    {Error::RecordingNotReady, "RecordingNotReady"},
 }};
 // Adding an Error without a row here fails to compile, instead of silently
 // sending "BadRequest" for it.

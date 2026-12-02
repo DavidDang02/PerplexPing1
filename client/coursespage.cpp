@@ -24,14 +24,15 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     // ---- My Courses (the account menu and Log Out are in the NavBar) ----
     layout->addWidget(makeHeading("My Courses"));
     courseList = new CardList(1, this);  // course cards; scrolls when they don't fit
-    // Exactly as tall as the cards (up to 3 rows), so Join a course sits
-    // right under them.
-    courseList->setFitToContents(3);
-    layout->addWidget(courseList);
+    // The cards take all the height the window has, so Join a course and
+    // Create a course sit at the bottom of the window.
+    layout->addWidget(courseList, 1);
     emptyLabel = new QLabel("You aren't in any courses yet. Join one with its course code, "
                             "or create your own below.", this);
     emptyLabel->setWordWrap(true);
-    layout->addWidget(emptyLabel);
+    // With no courses, the hint stays at the top and takes the cards' place,
+    // so the boxes are still at the bottom.
+    layout->addWidget(emptyLabel, 1, Qt::AlignTop);
 
     // ---- Join a course (a live session is joined from its course page) ----
     auto* joinRow = new QHBoxLayout;
@@ -91,7 +92,6 @@ CoursesPage::CoursesPage(AppController* controller, QWidget* parent)
     createError = makeErrorLabel();
     createLayout->addWidget(createError);
     layout->addWidget(createBox);
-    layout->addStretch();  // extra height goes below the boxes, not between the cards and them
 
     // ---- Wiring: every box is sent as typed, even empty (the server decides) ----
     // Double-click (or Enter on) a card to open it.

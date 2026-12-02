@@ -81,16 +81,6 @@ enum class Error {
     // ---- Recording (R rules) ----
     RecordingUrlInvalid,
     RecordingOffsetInvalid,
-    RecordingNotReady,  // R6: no Panopto recording overlaps the session (yet)
-    PanoptoFolderInvalid,  // R6: not a Panopto folder id
-    // App only (the Panopto side of "Find recording" runs in the app):
-    PanoptoNotConfigured,  // this copy of the app has no Panopto client id
-    PanoptoSignInFailed,   // the SCU sign-in was cancelled or failed
-    PanoptoLinkInvalid,    // the pasted text is not a Panopto lecture link
-    PanoptoUnreachable,    // Panopto didn't answer
-    PanoptoFolderNotLinked,  // "Find recording" before the course's folder was linked
-    PanoptoPortBusy,         // another program uses the sign-in port (8080)
-    PanoptoNoAccess,         // Panopto says this account may not see that lecture/folder
     TeachesCourse,           // U8: deleting the account while you are still a course's educator
     // Keep this last: the error table's size is checked against it.
 };

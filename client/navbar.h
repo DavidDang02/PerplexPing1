@@ -1,19 +1,24 @@
 // VIEW: the navigation bar across the top of every page after login
 // (MainWindow shows it above the BasePages and hides it on the login page).
 //
-//   PerplexPing [<-]       Educator View   [people] [cog] [bell] [user]
+//   PerplexPing                Educator View       [people] [bell] [user]
+//   ---------------------------------------------------------------------
+//   My Courses › CSCI 187 › Lecture 5                  [cog Course settings]
 //
 //   * "PerplexPing" goes home to My Courses (AppController::goHome).
-//   * The back arrow does what the page's back button used to: My Courses
-//     from a course, the course from a session (leaveSession). Hidden on
-//     My Courses.
 //   * In the middle, "Educator View" or "Student View" inside a course
 //     (and its sessions); nothing on My Courses.
 //   * The people icon, inside a course (and its sessions), lists who is in
 //     it with their role: the educator first, then the students by name.
-//   * The cog, inside a course (and its sessions), opens CourseSettingsMenu:
-//     the course's settings (educator) and which of its notifications to
-//     get (everyone).
+//   * The bell opens the notifications menu (see below).
+//   * The second row shows only inside a course (and its sessions):
+//     - The path (breadcrumbs) where you are. Each earlier step is a link:
+//       "My Courses" goes home, the course's name goes back to the course
+//       (leaveSession). The last step is where you are, not a link.
+//     - At the right, the cog opens CourseSettingsMenu, because the
+//       settings belong to this course: the course's settings and its
+//       notifications (educator, "Course settings"), or which of its
+//       notifications to get (student, "Notification settings").
 //   * The bell opens the notifications menu: students joining (educator)
 //     and sessions being published (student), newest first. A red badge
 //     counts the unread ones; they count as read once the menu closes.
@@ -33,6 +38,7 @@
 
 class AccountDialog;
 class CourseSettingsMenu;
+class QHBoxLayout;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -64,17 +70,19 @@ private:
     void hidePopups();
     void refreshNotifications();
     void refreshMembers();  // the people list, from the open course
-    void refreshPageControls();  // the back arrow and the role in the middle
-    void goBack();
+    void refreshPageControls();  // the role in the middle and the course row
+    void refreshCrumbs();        // the path in the course row
     void updateIcons();
 
     AppController* controller;
 
     QPushButton* brandButton;
-    QToolButton* backButton = nullptr;
     QLabel* viewLabel;
     QToolButton* membersButton = nullptr;   // the people list
-    QToolButton* settingsButton = nullptr;  // the cog
+    QWidget* courseRow;                     // the second row, inside a course
+    QHBoxLayout* crumbsLayout;              // the path, rebuilt when it changes
+    QString shownCrumbs;                    // what the path shows now
+    QToolButton* settingsButton = nullptr;  // the cog, at the course row's right
     QToolButton* bellButton = nullptr;  // null until the constructor makes them:
     QToolButton* userButton = nullptr;  // setStyleSheet calls changeEvent first
 

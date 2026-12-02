@@ -3,7 +3,7 @@
 // (pageChanged) in a stack, a connection banner when the server can't be
 // reached, and each notice or error in the status banner near the top. When the educator
 // ends the live session a student is in, a full-window message says so,
-// with one large Continue button (back to the course page underneath).
+// with one large "Return to course" button (the course page underneath).
 //
 // Each page is its own widget (LoginPage, then the BasePage subclasses).
 // On pageChanged and stateChanged the current page redraws itself from the
@@ -31,7 +31,9 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(AppController* controller, QWidget* parent = nullptr);
 
-    // How long a done or info message stays before it hides itself.
+    // How long a message stays before it hides itself: a green "done"
+    // message long enough to read, a grey info one shorter. (An error stays.)
+    static constexpr int kSuccessHideMs = 10000;
     static constexpr int kStatusHideMs = 4000;
     // The status toast's widest; it sits at the page's bottom left.
     static constexpr int kToastWidth = 560;
@@ -61,8 +63,8 @@ private:
     QFrame* statusBox;  // the bordered box around the status line and its X
     QLabel* status;   // the last notice or error
     QString statusKind;  // "success", "error" or "info"; "" while hidden
-    QTimer* statusTimer;  // hides a done or info message after kStatusHideMs
-    QFrame* endedOverlay;  // "Your educator has ended the session" + Continue
+    QTimer* statusTimer;  // hides a done message after kSuccessHideMs, info after kStatusHideMs
+    QFrame* endedOverlay;  // "Your educator has ended the session" + Return to course
     LoginPage* loginPage;
     SessionViewerPage* viewerPage;
     QHash<AppController::Page, QWidget*> pages;

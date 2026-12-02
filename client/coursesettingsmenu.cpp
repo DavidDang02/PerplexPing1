@@ -10,6 +10,7 @@
 
 #include "confirmdialog.h"
 #include "protocol.h"
+#include "sessionquestion.h"
 #include "uifonts.h"
 #include "viewtext.h"
 
@@ -51,8 +52,12 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     courseLayout->setContentsMargins(0, 0, 0, 0);
     courseLayout->setSpacing(6);
     courseLayout->addWidget(makeTitle("Course Settings", courseSection));
+    // A label above the box, so it reads as renaming the course.
+    auto* courseNameLabel = new QLabel("Change course name", courseSection);
     courseNameEdit = new QLineEdit(courseSection);
     courseNameEdit->setPlaceholderText("Course name");
+    courseNameLabel->setBuddy(courseNameEdit);
+    courseLayout->addWidget(courseNameLabel);
     courseLayout->addWidget(courseNameEdit);
     anonymousBox = new QCheckBox("Anonymous: hide students' names from other students",
                                  courseSection);
@@ -94,19 +99,30 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     sessionPostedBox->setToolTip("When a session of this course is published.");
     answeredBox = new QCheckBox("Your questions answered", this);  // students
     answeredBox->setToolTip("When someone answers a question you asked.");
-    joinedBox = new QCheckBox("Student joined", this);  // educator
+    sessionLiveBox = new QCheckBox("Session went live", this);  // students
+    sessionLiveBox->setToolTip("When your educator starts a session of this course.");
+    joinedBox = new QCheckBox("Student joined a live session", this);  // educator
     joinedBox->setToolTip("When a student comes into a live session of this course.");
+    joinedCourseBox = new QCheckBox("Student joined the course", this);  // educator
+    joinedCourseBox->setToolTip("When a student joins this course with its course code.");
+    unansweredBox = new QCheckBox(  // educator
+        QString("Question unanswered for %1 hours").arg(SessionQuestion::kUnansweredAfter.count()), this);
+    unansweredBox->setToolTip("When a student's question has had no answer for a day.");
+    layout->addWidget(sessionLiveBox);
     layout->addWidget(sessionPostedBox);
     layout->addWidget(answeredBox);
+    layout->addWidget(joinedCourseBox);
     layout->addWidget(joinedBox);
+    layout->addWidget(unansweredBox);
 
     // ---- Wiring ----
     connect(saveButton, &QPushButton::clicked, this, &CourseSettingsMenu::save);
     connect(courseNameEdit, &QLineEdit::returnPressed, this, &CourseSettingsMenu::save);
     connect(deleteButton, &QPushButton::clicked, this, &CourseSettingsMenu::deleteCourse);
-    connect(sessionPostedBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
-    connect(answeredBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
-    connect(joinedBox, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
+    for (QCheckBox* box : {sessionPostedBox, answeredBox, sessionLiveBox, joinedBox, joinedCourseBox,
+                           unansweredBox}) {
+        connect(box, &QCheckBox::toggled, this, &CourseSettingsMenu::saveNotifications);
+    }
     connect(controller, &AppController::notice, this, [this](AppController::Notice notice) {
         if (notice == AppController::Notice::CourseUpdated) {
             // Not fillSettings here: the open course still holds the old
@@ -138,15 +154,20 @@ void CourseSettingsMenu::refresh() {
     }
 
     const NotificationSettings notifications = controller->getNotificationSettings(course.getId());
-    const QSignalBlocker blockPosted(sessionPostedBox);
-    const QSignalBlocker blockAnswered(answeredBox);
-    const QSignalBlocker blockJoined(joinedBox);
-    sessionPostedBox->setChecked(notifications.sessionPublished);
-    answeredBox->setChecked(notifications.questionAnswered);
-    joinedBox->setChecked(notifications.studentJoinedSession);
-    sessionPostedBox->setVisible(!educator);
-    answeredBox->setVisible(!educator);
-    joinedBox->setVisible(educator);
+    // Each box, what it shows, and whether it is the educator's (or the students').
+    const std::tuple<QCheckBox*, bool, bool> boxes[] = {
+        {sessionLiveBox, notifications.sessionStarted, false},
+        {sessionPostedBox, notifications.sessionPublished, false},
+        {answeredBox, notifications.questionAnswered, false},
+        {joinedCourseBox, notifications.studentJoinedCourse, true},
+        {joinedBox, notifications.studentJoinedSession, true},
+        {unansweredBox, notifications.questionUnanswered, true},
+    };
+    for (const auto& [box, checked, forEducator] : boxes) {
+        const QSignalBlocker block(box);
+        box->setChecked(checked);
+        box->setVisible(forEducator == educator);
+    }
     adjustSize();
 }
 
@@ -195,6 +216,9 @@ void CourseSettingsMenu::saveNotifications() {
     NotificationSettings settings = controller->getNotificationSettings(shownCourseId);
     settings.sessionPublished = sessionPostedBox->isChecked();
     settings.questionAnswered = answeredBox->isChecked();
+    settings.sessionStarted = sessionLiveBox->isChecked();
     settings.studentJoinedSession = joinedBox->isChecked();
+    settings.studentJoinedCourse = joinedCourseBox->isChecked();
+    settings.questionUnanswered = unansweredBox->isChecked();
     controller->setNotificationSettings(shownCourseId, settings);
 }

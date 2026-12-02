@@ -141,12 +141,12 @@ inline const char* const kPrimaryButton =
     "QPushButton:pressed { background-color: #1e40af; }"
     "QPushButton:disabled { background-color: palette(mid); color: palette(placeholder-text); }";
 
-// The student's I'm Lost button: big, warm and impossible to miss.
+// The student's I'm Lost button: big, blue (like the main buttons) and impossible to miss.
 inline const char* const kLostButton =
-    "QPushButton { background-color: #f97316; color: white; font-weight: 700;"
+    "QPushButton { background-color: #2563eb; color: white; font-weight: 700;"
     " border: none; border-radius: 10px; }"
-    "QPushButton:hover { background-color: #ea580c; }"
-    "QPushButton:pressed { background-color: #c2410c; }"
+    "QPushButton:hover { background-color: #1d4ed8; }"
+    "QPushButton:pressed { background-color: #1e40af; }"
     "QPushButton:disabled { background-color: palette(mid); color: palette(placeholder-text); }";
 
 // True when the system is in dark mode (the window background is dark).

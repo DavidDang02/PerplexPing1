@@ -62,8 +62,8 @@ for i, s in enumerate(studs):
 RECORDING = ("https://santaclarauniversity.hosted.panopto.com/Panopto/Pages/Viewer.aspx"
              "?id=a73b4e9a-c0a3-440d-b809-b4c70165a4b7")
 c.execute("""INSERT INTO Sessions(course_id,host_id,session_name,join_code,status,start_date,end_date,published_at,
-                                  recording_url,recording_offset,recording_source,requires_code)
-             VALUES(?,?,?,?,'published',?,?,?,?,0,'manual',0)""",
+                                  recording_url,recording_offset,requires_code)
+             VALUES(?,?,?,?,'published',?,?,?,?,0,0)""",
           (course, prof, "Database Design", "482915", "2026-10-26T21:15:00Z", "2026-10-26T22:19:50Z",
            "2026-10-26T23:30:00Z", RECORDING))
 sess = c.lastrowid

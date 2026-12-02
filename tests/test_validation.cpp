@@ -1,4 +1,4 @@
-// Tests for Validation: every limit from CONTRACT.md section 3, at its edges.
+// Tests for Validation: every limit in REQUIREMENTS.md, at its edges.
 
 #include "doctest.h"
 #include "validation.h"

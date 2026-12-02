@@ -7,7 +7,8 @@
 // The course's educator also sees the
 // course code, starts a session, and renames or deletes sessions from a
 // card's "⋯" menu (or a right-click on it). The
-// course's settings are under the navigation bar's cog (CourseSettingsMenu).
+// course's settings are under the cog at the right of the row below the
+// navigation bar (NavBar: "Course settings", CourseSettingsMenu).
 // Which parts show is decided by getRole(); the server checks it again.
 
 #pragma once

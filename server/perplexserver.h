@@ -13,6 +13,7 @@
 #include <QList>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QWebSocket>
 #include <QWebSocketServer>
 
@@ -30,6 +31,9 @@ struct ClientState {
     // logout. Live changes are pushed to every connection showing it.
     int openSessionId = 0;
     int openCourseId = 0;  // that session's course
+    // Questions this connection was already told are unanswered (cleared
+    // on login), so the regular check doesn't repeat them.
+    QSet<int> notifiedQuestions;
 };
 
 class PerplexServer : public QObject {
@@ -45,6 +49,10 @@ public:
     int port() const;
     QHostAddress host() const;
     QString lastError() const;
+
+    // How often logged-in educators are checked for questions that have
+    // just gone unanswered for 24 hours (they are also checked at login).
+    static constexpr int kUnansweredCheckMs = 5 * 60 * 1000;
 
 private slots:
     void onNewConnection();
@@ -63,7 +71,7 @@ private:
     // user except `except`, and logs each of them out.
     void logOutOtherConnections(QWebSocket* except, int userId, const QString& reason);
 
-    // ---- Live push (CONTRACT.md 6, "Broadcast to others") ----
+    // ---- Live push (to everyone else allowed to see the change) ----
     // Builds the message for one recipient, or nothing if they may not see it.
     using PushBuilder = std::function<std::optional<QJsonObject>(const Viewer& viewer)>;
     // This connection's user and their role in the course, worked out now.
@@ -92,6 +100,18 @@ private:
     // wherever they are in the app. Not while the session is in review (the
     // author can't open it until it is published). For the app's notifications.
     void pushQuestionAnswered(const QuestionChange& change, int answererId);
+    // Sends {"type":"sessionStarted","courseId":..,"sessionId":..,"name":..}
+    // to the course's students' connections when its educator starts a
+    // session. For the app's notifications.
+    void pushSessionStarted(QWebSocket* except, const Session& session);
+    // Sends {"type":"questionUnanswered","courseId":..,"sessionId":..,
+    // "questionId":..,"name":<session name>,"text":<question>} to this
+    // connection for each question in a course its user teaches that has
+    // had no answer for 24 hours (AppModel::getOverdueQuestions) and that
+    // it wasn't sent yet. For the app's notifications.
+    void pushUnansweredQuestions(QWebSocket* socket);
+    // The same, queued so it goes out after the login reply.
+    void pushUnansweredQuestionsLater(QWebSocket* socket);
     // Sets (or clears, with 0) the session this connection shows, and
     // updates the participant list of the session it left and joined.
     void setOpenSession(ClientState& state, int sessionId, int courseId);

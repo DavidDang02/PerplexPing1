@@ -263,7 +263,7 @@ TEST_CASE("AppModel Server Inputs: lost pings, questions, moderation, and answer
     CHECK(modDel.value.byModerator);
 }
 
-TEST_CASE("AppModel Server Recordings: attach, auto-match, and remove") {
+TEST_CASE("AppModel Server Recordings: attach and remove") {
     Database db(":memory:");
     REQUIRE(db.open().isOk());
 
@@ -278,35 +278,21 @@ TEST_CASE("AppModel Server Recordings: attach, auto-match, and remove") {
     const int sessionId = sRes.value.session.getId();
 
     // Cannot attach recording to live session (R1)
-    CHECK(educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", 30, RecordingSource::Manual).error == Error::SessionNotEnded);
+    CHECK(educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", 30).error == Error::SessionNotEnded);
 
     currentTime += 3600;
     REQUIRE(educator.endSession(sessionId).isOk());
 
     // Validation checks on recording URL and offset
-    CHECK(educator.attachRecording(sessionId, "ftp://invalid-url", 0, RecordingSource::Manual).error == Error::RecordingUrlInvalid);
-    CHECK(educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", 1000000, RecordingSource::Manual).error == Error::RecordingOffsetInvalid);
+    CHECK(educator.attachRecording(sessionId, "ftp://invalid-url", 0).error == Error::RecordingUrlInvalid);
+    CHECK(educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", 1000000).error == Error::RecordingOffsetInvalid);
 
     // Valid attach
-    const auto attached = educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", -15, RecordingSource::Manual);
+    const auto attached = educator.attachRecording(sessionId, "https://scu.hosted.panopto.com/video1", -15);
     REQUIRE(attached.isOk());
     REQUIRE(attached.value.getRecording() != nullptr);
     CHECK(attached.value.getRecording()->getViewerUrl() == "https://scu.hosted.panopto.com/video1");
     CHECK(attached.value.getRecording()->getOffsetSeconds() == -15);
-
-    // Auto-match candidates
-    std::vector<RecordingCandidate> candidates;
-    RecordingCandidate match;
-    match.viewerUrl = "https://scu.hosted.panopto.com/panopto_auto";
-    match.start = makeTime(79900); // overlaps session [80000, 83600]
-    match.durationSeconds = 4500;
-    candidates.push_back(match);
-
-    const auto matched = educator.matchRecording(sessionId, candidates);
-    REQUIRE(matched.isOk());
-    REQUIRE(matched.value.getRecording() != nullptr);
-    CHECK(matched.value.getRecording()->getViewerUrl() == "https://scu.hosted.panopto.com/panopto_auto");
-    CHECK(matched.value.getRecording()->getSource() == RecordingSource::Panopto);
 
     // Remove recording
     const auto removed = educator.removeRecording(sessionId);

@@ -116,24 +116,6 @@ TEST_CASE("I5: a classmate's live items look like they don't exist") {
     CHECK(c.ana.deleteLost(ping.value.ping.getId()).isOk());
 }
 
-TEST_CASE("R2/R6: auto-match checks the candidate's link like a pasted one") {
-    Class c;
-    c.seconds += 3600;
-    REQUIRE(c.prof.endSession(c.sessionId).isOk());
-    RecordingCandidate bad;
-    bad.viewerUrl = "javascript:alert(1)";
-    bad.start = Clock::time_point(std::chrono::seconds(1700000000 - 120));
-    bad.durationSeconds = 4000;
-    CHECK(c.prof.matchRecording(c.sessionId, {bad}).error == Error::RecordingUrlInvalid);
-
-    RecordingCandidate good = bad;
-    good.viewerUrl = "https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=abc";
-    const auto matched = c.prof.matchRecording(c.sessionId, {good});
-    REQUIRE(matched.isOk());
-    REQUIRE(matched.value.getRecording() != nullptr);
-    CHECK(matched.value.getRecording()->getOffsetSeconds() == 120);
-}
-
 TEST_CASE("S9: a live session cannot be deleted until it is ended") {
     Class c;
     CHECK(c.prof.deleteSession(c.sessionId).error == Error::SessionNotEnded);
@@ -142,20 +124,6 @@ TEST_CASE("S9: a live session cannot be deleted until it is ended") {
     REQUIRE(c.prof.endSession(c.sessionId).isOk());
     CHECK(c.prof.deleteSession(c.sessionId).isOk());
     CHECK_FALSE(c.db.getSession(c.sessionId).isOk());
-}
-
-TEST_CASE("R3/R6: an auto-match more than a day off is an error, not a silent 0") {
-    Class c;
-    c.seconds += 3600;
-    REQUIRE(c.prof.endSession(c.sessionId).isOk());
-    // A "recording" that started two days before class and runs past it:
-    // it overlaps, but the offset would be about +48 h.
-    RecordingCandidate far;
-    far.viewerUrl = "https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=abc";
-    far.start = Clock::time_point(std::chrono::seconds(1700000000 - 2 * 24 * 3600));
-    far.durationSeconds = 3 * 24 * 3600;
-    CHECK(c.prof.matchRecording(c.sessionId, {far}).error == Error::RecordingOffsetInvalid);
-    CHECK(c.db.getSession(c.sessionId).value.getRecording() == nullptr);
 }
 
 TEST_CASE("A7: the educator can remove a student's answer; classmates cannot") {
@@ -170,22 +138,6 @@ TEST_CASE("A7: the educator can remove a student's answer; classmates cannot") {
     REQUIRE(removed.isOk());
     CHECK(removed.value.byModerator);
     CHECK(removed.value.question.getAnswers().empty());
-}
-
-TEST_CASE("R6: only the educator links a Panopto folder, and only a real folder id") {
-    Class c;
-    const std::string folder = "1b2c3d4e-0000-4a5b-8c9d-0123456789ab";
-    CHECK(c.ana.linkPanoptoFolder(c.courseId, folder).error == Error::NotCourseEducator);
-    CHECK(c.prof.linkPanoptoFolder(c.courseId, "https://evil.example/").error == Error::PanoptoFolderInvalid);
-    const auto linked = c.prof.linkPanoptoFolder(c.courseId, "  " + folder + " ");
-    REQUIRE(linked.isOk());
-    CHECK(linked.value.getPanoptoFolderId() == folder);
-    // Students don't get the folder id (or the join code).
-    const auto asStudent = c.ana.getCourse(c.courseId);
-    REQUIRE(asStudent.isOk());
-    CHECK_FALSE(asStudent.value.course.hasPanoptoFolder());
-    // Unlink.
-    CHECK_FALSE(c.prof.linkPanoptoFolder(c.courseId, "").value.hasPanoptoFolder());
 }
 
 TEST_CASE("I8: deleting a press doesn't reset the 5-second cooldown") {
@@ -227,21 +179,6 @@ TEST_CASE("C8: students don't get the list of classmates' ids") {
     const auto asEducator = c.prof.getCourse(c.courseId);
     REQUIRE(asEducator.isOk());
     CHECK(asEducator.value.course.getStudentIds().size() == 2);
-}
-
-TEST_CASE("R6: Find recording picks the recording that overlaps the most") {
-    using std::chrono::seconds;
-    const Clock::time_point ten(seconds(1700000000));
-    RecordingCandidate earlier;  // 9:00 with no length: counted as 9:00-10:10
-    earlier.viewerUrl = "https://scu.hosted.panopto.com/v?id=a";
-    earlier.start = ten - seconds(3600);
-    RecordingCandidate real;  // 10:00-11:00
-    real.viewerUrl = "https://scu.hosted.panopto.com/v?id=b";
-    real.start = ten;
-    real.durationSeconds = 3600;
-    CHECK(Recording::findOverlapping({earlier, real}, ten, ten + seconds(3600)) == 1);
-    CHECK(Recording::findOverlapping({real, earlier}, ten, ten + seconds(3600)) == 0);
-    CHECK(Recording::findOverlapping({earlier}, ten + seconds(7200), ten + seconds(9000)) == -1);
 }
 
 TEST_CASE("U8: an educator deletes their courses before their account") {

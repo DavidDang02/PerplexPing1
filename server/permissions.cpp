@@ -84,7 +84,6 @@ bool Permissions::canManageRecording(const Viewer& viewer, const Session& sessio
 void Visibility::redactCourse(Course& course, const Viewer& viewer) {
     if (viewer.role != CourseRole::Educator) {
         course.setJoinCode("");
-        course.setPanoptoFolderId("");  // only "Find recording" (educator) needs it
         course.setStudentIds({});       // classmates' ids are the educator's business
     }
 }
@@ -95,7 +94,7 @@ void Visibility::redactSession(Session& session, const Course& course, const Vie
     }
 
     // While live, a student sees only their own pings and questions
-    // (CONTRACT.md 3, "Live"). The educator sees all of them (counts).
+    // (REQUIREMENTS.md, V rules). The educator sees all of them (counts).
     const bool ownOnly = session.isLive() && viewer.role != CourseRole::Educator;
 
     // Lost ping author visibility (V2, V4)

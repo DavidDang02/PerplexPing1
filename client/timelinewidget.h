@@ -2,8 +2,10 @@
 // red, questions stacked on top in blue); the peak bar is outlined. Hovering
 // a bar shows its numbers (and tints it when bars are clickable); clicking
 // one emits barClicked with the seconds into the session where it starts
-// (the page passes that to AppController::jumpTo). Draws only what it is
-// handed.
+// and ends (the page passes the start to AppController::jumpTo, and flashes
+// the questions asked in that span). A vertical line shows
+// where the video is (setPlayhead), and flashAt briefly outlines one bar
+// (feedback for a question click). Draws only what it is handed.
 //
 //   Signals per minute
 //    4 |        #
@@ -16,9 +18,12 @@
 
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include <QWidget>
+
+class QVariantAnimation;
 
 #include "filters.h"
 
@@ -42,11 +47,26 @@ public:
     // by the timeline's heading.
     static QWidget* makeLegend(QWidget* parent);
 
+    // The line where the video is, `sessionSeconds` into the session (not
+    // drawn outside the x-axis). clearPlayhead() removes it.
+    void setPlayhead(double sessionSeconds);
+    void clearPlayhead();
+    // Outlines the bar holding this moment, flashing twice (kFlashMs).
+    void flashAt(long long sessionSeconds);
+    static constexpr int kFlashMs = 1200;
+    // The flash itself, shared with the question list so both pulse in
+    // step: (re)starts `animation` (made on first use, owned by `owner`),
+    // calls onStrength(0..1) each frame (two soft pulses over kFlashMs) and
+    // onDone at the end.
+    static void startFlash(QVariantAnimation*& animation, QObject* owner,
+                           std::function<void(double)> onStrength, std::function<void()> onDone);
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
 signals:
-    void barClicked(long long sessionSeconds);
+    // The bar covers [sessionSeconds, endSeconds).
+    void barClicked(long long sessionSeconds, long long endSeconds);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -69,4 +89,9 @@ private:
     bool clickable = true;
     long long minimumSpan = 0;
     int hoveredIndex = -1;
+    bool hasPlayhead = false;
+    double playheadSeconds = 0;
+    int flashIndex = -1;       // the bar being flashed, -1 for none
+    double flashStrength = 0;  // 0..1, how visible the outline is right now
+    QVariantAnimation* flashAnimation = nullptr;
 };

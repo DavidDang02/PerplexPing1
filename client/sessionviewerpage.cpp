@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -15,7 +16,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QMouseEvent>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -24,6 +27,7 @@
 #include <QTextLayout>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -69,7 +73,9 @@ qreal wrappedHeight(const QString& text, const QFont& font, qreal width) {
 // row nor breaks a long word, so this draws the text itself.
 class WrappingDelegate : public QStyledItemDelegate {
 public:
-    explicit WrappingDelegate(QTreeView* view) : QStyledItemDelegate(view), view(view) {}
+    // `flash` says how strongly a row is flashed right now (0 = not at all).
+    WrappingDelegate(QTreeView* view, std::function<double(const QModelIndex&)> flash)
+        : QStyledItemDelegate(view), view(view), flash(std::move(flash)) {}
 
     QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
         QStyleOptionViewItem opt(option);
@@ -111,6 +117,16 @@ public:
         painter->drawText(QRectF(textRect.left(), opt.rect.top() + std::max(0, padding),
                                  textRect.width(), opt.rect.height()),
                           text, wrapOption());
+        // A flashing row (its timeline bar was clicked): the same bright
+        // outline the timeline flashes, near-white in dark mode, grey in light.
+        if (const double strength = flash ? flash(index) : 0; strength > 0) {
+            QColor outline = UiStyle::isDark() ? QColor(250, 250, 250) : QColor(120, 120, 120);
+            outline.setAlphaF(strength);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(outline, 2));
+            painter->drawRoundedRect(QRectF(opt.rect).adjusted(1.5, 1.5, -1.5, -1.5), 4, 4);
+        }
         painter->restore();
     }
 
@@ -121,6 +137,7 @@ private:
     }
 
     QTreeView* view;
+    std::function<double(const QModelIndex&)> flash;
 };
 }  // namespace
 
@@ -188,34 +205,8 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     changeLayout->setContentsMargins(0, 0, 0, 0);
     recordingLayout->addWidget(changeArea);
 
-    // Setup card: link the course's Panopto folder once.
-    setupBox = new QGroupBox("Connect this course's Panopto folder (one time)", changeArea);
-    auto* setupLayout = new QVBoxLayout(setupBox);
-    auto* step1 = new QLabel("1. Sign in to Panopto: this opens by itself when you press Link.", setupBox);
-    step1->setWordWrap(true);
-    setupLayout->addWidget(step1);
-    auto* step2 = new QLabel("2. Paste any lecture link from this course's Panopto:", setupBox);
-    step2->setWordWrap(true);
-    setupLayout->addWidget(step2);
-    auto* linkRow = new QHBoxLayout;
-    lectureLinkEdit = new QLineEdit(setupBox);
-    lectureLinkEdit->setPlaceholderText("https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=…");
-    auto* linkButton = new QPushButton("Link", setupBox);
-    linkRow->addWidget(lectureLinkEdit);
-    linkRow->addWidget(linkButton);
-    setupLayout->addLayout(linkRow);
-    changeLayout->addWidget(setupBox);
-
-    auto* findRow = new QHBoxLayout;
-    folderLabel = new QLabel(changeArea);
-    folderLabel->setWordWrap(true);
-    findButton = new QPushButton("Find Recording", changeArea);
-    findRow->addWidget(folderLabel, 1);
-    findRow->addWidget(findButton);
-    changeLayout->addLayout(findRow);
-
-    // Fallback: paste the link and where the session starts in it.
-    auto* manualLabel = new QLabel("Or paste the recording link yourself:", changeArea);
+    // Paste the link and where the session starts in it.
+    auto* manualLabel = new QLabel("Paste this lecture's recording link:", changeArea);
     changeLayout->addWidget(manualLabel);
     auto* manualForm = new QFormLayout;
     manualForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);  // full width, hints not cut
@@ -227,7 +218,14 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     manualForm->addRow("Session starts at", startsAtEdit);
     changeLayout->addLayout(manualForm);
     auto* attachButton = new QPushButton("Attach", changeArea);
-    changeLayout->addWidget(attachButton, 0, Qt::AlignRight);
+    // Cancel only while changing an attached recording: it folds the form
+    // away again and keeps the recording as it was.
+    cancelChangeButton = new QPushButton("Cancel", changeArea);
+    auto* attachRow = new QHBoxLayout;
+    attachRow->addStretch();
+    attachRow->addWidget(cancelChangeButton);
+    attachRow->addWidget(attachButton);
+    changeLayout->addLayout(attachRow);
     recordingError = makeErrorLabel();
     recordingLayout->addWidget(recordingError);
     leftLayout->addWidget(recordingBox);
@@ -242,7 +240,7 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     auto* rightColumn = new QWidget(splitter);
     auto* rightColumnLayout = new QVBoxLayout(rightColumn);
     rightColumnLayout->setContentsMargins(0, 0, 0, 0);
-    auto* rightScroll = new QScrollArea(rightColumn);
+    auto* rightScroll = questionScroll = new QScrollArea(rightColumn);
     rightScroll->setWidgetResizable(true);
     rightScroll->setFrameShape(QFrame::NoFrame);
     rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -264,7 +262,12 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     questionTree->setWordWrap(true);
     questionTree->setUniformRowHeights(false);
     questionTree->setTextElideMode(Qt::ElideNone);
-    questionTree->setItemDelegate(new WrappingDelegate(questionTree));
+    questionTree->setItemDelegate(new WrappingDelegate(questionTree, [this](const QModelIndex& index) {
+        // Question rows only (answers have an answer id).
+        const bool flashing = index.data(kAnswerRole).toInt() == 0 &&
+                              flashingQuestions.contains(index.data(kQuestionRole).toInt());
+        return flashing ? questionFlash : 0.0;
+    }));
     // Answers always show under their question: no expand arrows.
     questionTree->setRootIsDecorated(false);
     questionTree->setItemsExpandable(false);
@@ -352,22 +355,45 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
         }
     });
 
-    connect(timeline, &TimelineWidget::barClicked, controller, &AppController::jumpTo);
+    connect(timeline, &TimelineWidget::barClicked, this, [this](long long from, long long to) {
+        flashQuestions(from, to);
+        this->controller->jumpTo(from);
+    });
+    // The line on the timeline follows the video: video seconds minus where
+    // the session starts in the video.
+    connect(player, &VideoPlayer::positionChanged, this, [this](double videoSeconds) {
+        const auto& session = this->controller->getOpenSession();
+        const Recording* recording = session ? session->getRecording() : nullptr;
+        if (videoSeconds < 0 || !recording) {
+            timeline->clearPlayhead();
+        } else {
+            timeline->setPlayhead(videoSeconds - recording->getOffsetSeconds());
+        }
+    });
 
-    connect(linkButton, &QPushButton::clicked, this, [this] {
-        clearError(recordingError);
-        this->controller->linkPanoptoFolder(lectureLinkEdit->text());
-    });
-    connect(findButton, &QPushButton::clicked, this, [this] {
-        clearError(recordingError);
-        this->controller->findRecording();
-    });
     connect(attachButton, &QPushButton::clicked, this, [this] {
         clearError(recordingError);
         this->controller->attachRecording(urlEdit->text(), startsAtEdit->text());
     });
     connect(changeRecordingButton, &QPushButton::clicked, this, [this] {
         changingRecording = true;
+        if (const auto& session = this->controller->getOpenSession()) {
+            // Start from the attached link and offset, so a small fix (the
+            // start time) doesn't mean pasting the link again.
+            if (const Recording* recording = session->getRecording()) {
+                const long long offset = recording->getOffsetSeconds();
+                urlEdit->setText(QString::fromStdString(recording->getViewerUrl()));
+                startsAtEdit->setText(offset < 0 ? "-" + ViewText::formatOffset(-offset)
+                                                 : ViewText::formatOffset(offset));
+            }
+            refreshRecordingCard(*session, true);
+        }
+    });
+    connect(cancelChangeButton, &QPushButton::clicked, this, [this] {
+        changingRecording = false;
+        urlEdit->clear();
+        startsAtEdit->clear();
+        clearError(recordingError);
         if (const auto& session = this->controller->getOpenSession()) {
             refreshRecordingCard(*session, true);
         }
@@ -387,6 +413,12 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     connect(unansweredBox, &QCheckBox::toggled, this, search);
 
     connect(questionTree, &QTreeWidget::currentItemChanged, this, &SessionViewerPage::updateButtons);
+    // Clicking off the selected question (or Esc) lets go of it, so it is
+    // always clear whether an answer would go to a question (eventFilter).
+    qApp->installEventFilter(this);
+    auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escape->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escape, &QShortcut::activated, this, &SessionViewerPage::clearQuestionSelection);
     connect(questionTree, &QTreeWidget::itemClicked, this, &SessionViewerPage::onItemClicked);
     connect(deleteQuestionButton, &QPushButton::clicked, this, &SessionViewerPage::deleteQuestion);
     connect(editAnswerButton, &QPushButton::clicked, this, &SessionViewerPage::editAnswer);
@@ -426,7 +458,6 @@ void SessionViewerPage::refresh() {
         answerEdit->clear();
         urlEdit->clear();
         startsAtEdit->clear();
-        lectureLinkEdit->clear();
         changingRecording = false;
         clearErrors();
         player->clear(QString());  // stop the last session's video; the text is set below
@@ -494,15 +525,7 @@ void SessionViewerPage::refreshRecordingCard(const Session& session, bool educat
     removeRecordingButton->setVisible(recording != nullptr);
     changeRecordingButton->setVisible(recording != nullptr && !changingRecording);
     changeArea->setVisible(recording == nullptr || changingRecording);
-
-    const auto& detail = controller->getOpenCourse();
-    const bool hasFolder = detail && detail->course.hasPanoptoFolder();
-    setupBox->setVisible(!hasFolder);
-    findButton->setVisible(hasFolder);
-    const QString folderName = controller->getPanoptoFolderName();
-    folderLabel->setVisible(hasFolder);
-    folderLabel->setText(folderName.isEmpty() ? QString("Panopto folder linked.")
-                                              : "Panopto folder: " + folderName);
+    cancelChangeButton->setVisible(recording != nullptr && changingRecording);
 }
 
 void SessionViewerPage::refreshQuestions(const Session& session, bool educator) {
@@ -560,7 +583,49 @@ void SessionViewerPage::fitQuestionList() {
     questionTree->setFixedHeight(height + 2 * questionTree->frameWidth() + 4);
 }
 
+void SessionViewerPage::clearQuestionSelection() {
+    if (questionTree->currentItem() == nullptr && questionTree->selectedItems().isEmpty()) {
+        return;
+    }
+    questionTree->clearSelection();
+    questionTree->setCurrentItem(nullptr);  // updateButtons: the answer box goes back to "Pick a question"
+    updateButtons();
+}
+
+bool SessionViewerPage::keepsQuestionSelected(QWidget* clicked) const {
+    // Clicks on a question or answer row, or on what acts on the selected
+    // one (answer box, its buttons), keep it. So does scrolling.
+    if (qobject_cast<QScrollBar*>(clicked)) {
+        return true;
+    }
+    for (const QWidget* keep : {static_cast<QWidget*>(answerEdit), static_cast<QWidget*>(answerButton),
+                                static_cast<QWidget*>(deleteQuestionButton),
+                                static_cast<QWidget*>(editAnswerButton),
+                                static_cast<QWidget*>(deleteAnswerButton)}) {
+        if (clicked == keep || keep->isAncestorOf(clicked)) {
+            return true;
+        }
+    }
+    if (clicked == questionTree->viewport()) {
+        return false;  // the empty space under the rows (checked by itemAt in eventFilter)
+    }
+    return questionTree->isAncestorOf(clicked);
+}
+
 bool SessionViewerPage::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::MouseButtonPress && isVisible()) {
+        auto* clicked = qobject_cast<QWidget*>(watched);
+        if (clicked && clicked->window() == window() && isAncestorOf(clicked)) {
+            bool keep = keepsQuestionSelected(clicked);
+            if (clicked == questionTree->viewport()) {
+                const auto* press = static_cast<QMouseEvent*>(event);
+                keep = questionTree->itemAt(press->position().toPoint()) != nullptr;
+            }
+            if (!keep) {
+                clearQuestionSelection();
+            }
+        }
+    }
     if (watched == questionTree->viewport() && event->type() == QEvent::Resize) {
         // Wait until the resize is done; changing only the height can't loop.
         QTimer::singleShot(0, this, &SessionViewerPage::fitQuestionList);
@@ -603,8 +668,55 @@ void SessionViewerPage::onItemClicked(QTreeWidgetItem* item) {
         return;
     }
     if (const SessionQuestion* question = session->findQuestion(item->data(0, kQuestionRole).toInt())) {
-        controller->jumpTo(session->getOffsetSeconds(question->getTime()));
+        const long long seconds = session->getOffsetSeconds(question->getTime());
+        timeline->flashAt(seconds);  // shows where on the timeline it was asked
+        controller->jumpTo(seconds);
     }
+}
+
+void SessionViewerPage::flashQuestions(long long from, long long to) {
+    const auto& session = controller->getOpenSession();
+    if (!session) {
+        return;
+    }
+    flashingQuestions.clear();
+    QTreeWidgetItem* first = nullptr;
+    for (int i = 0; i < questionTree->topLevelItemCount(); ++i) {
+        QTreeWidgetItem* item = questionTree->topLevelItem(i);
+        const int id = item->data(0, kQuestionRole).toInt();
+        const SessionQuestion* question = session->findQuestion(id);
+        if (!question) {
+            continue;
+        }
+        const long long seconds = session->getOffsetSeconds(question->getTime());
+        if (seconds >= from && seconds < to) {
+            flashingQuestions.insert(id);
+            if (!first) {
+                first = item;
+            }
+        }
+    }
+    if (!first) {
+        return;
+    }
+    // The list is as tall as its rows and the column scrolls: bring the
+    // first flashed question into view.
+    const QRect row = questionTree->visualItemRect(first);
+    const QPoint top = questionTree->viewport()->mapTo(questionScroll->widget(), row.topLeft());
+    questionScroll->ensureVisible(top.x(), top.y() + row.height() / 2, 0, row.height() / 2 + 24);
+
+    // The same two pulses as the timeline's flash, in step with it.
+    TimelineWidget::startFlash(
+        questionFlashAnimation, this,
+        [this](double strength) {
+            questionFlash = strength;
+            questionTree->viewport()->update();
+        },
+        [this] {
+            flashingQuestions.clear();
+            questionFlash = 0;
+            questionTree->viewport()->update();
+        });
 }
 
 void SessionViewerPage::editAnswer() {
@@ -643,8 +755,7 @@ void SessionViewerPage::deleteQuestion() {
 bool SessionViewerPage::showError(const QString& request, Error error) {
     if (request == Request::kPublishSession) {
         setError(publishError, error);
-    } else if (request == Request::kAttachRecording || request == Request::kRemoveRecording ||
-               request == Request::kCheckRecording || request == Request::kLinkPanoptoFolder) {
+    } else if (request == Request::kAttachRecording || request == Request::kRemoveRecording) {
         setError(recordingError, error);
     } else if (request == Request::kAddAnswer || request == Request::kEditAnswer ||
                request == Request::kDeleteAnswer || request == Request::kDeleteQuestion) {
@@ -677,10 +788,6 @@ void SessionViewerPage::onNotice(AppController::Notice notice) {
         case N::RecordingRemoved:
             clearError(recordingError);
             player->clear("No recording attached yet.");
-            break;
-        case N::PanoptoLinked:
-            lectureLinkEdit->clear();
-            clearError(recordingError);
             break;
         case N::SessionPublished:
             clearError(publishError);

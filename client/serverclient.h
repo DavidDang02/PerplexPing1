@@ -3,7 +3,7 @@
 // pushes (messages that are not replies) to whoever listens to
 // pushReceived. Never blocks: the window keeps responding while it waits.
 //
-// It knows the message envelope (CONTRACT.md 6), nothing about what the
+// It knows the message envelope (server/protocol.h), nothing about what the
 // messages mean. AppController does that.
 //
 //   client.send(Protocol::Request::kAddLost, {{"sessionId", 7}},

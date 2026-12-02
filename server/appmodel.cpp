@@ -246,6 +246,17 @@ Result<Course> AppModel::joinCourse(const std::string& joinCode) {
     return course;
 }
 
+Result<std::vector<UnansweredQuestion>> AppModel::getOverdueQuestions() const {
+    if (!currentUser) {
+        return Error::NotLoggedIn;
+    }
+    if (!db) {
+        return Error::StorageError;
+    }
+    const Clock::time_point askedTo = getNow() - kUnansweredAfter;
+    return db->listUnansweredQuestions(currentUser->getId(), askedTo - kUnansweredLookback, askedTo);
+}
+
 Result<std::vector<Course>> AppModel::getCourses() const {
     if (!currentUser) {
         return Error::NotLoggedIn;
@@ -355,33 +366,6 @@ Error AppModel::deleteCourse(int courseId) {
         return Error::StorageError;
     }
     return Error::None;
-}
-
-Result<Course> AppModel::linkPanoptoFolder(int courseId, const std::string& folderId) {
-    if (!currentUser) {
-        return Error::NotLoggedIn;
-    }
-    if (!db) {
-        return Error::StorageError;
-    }
-
-    Result<Course> cRes = db->getCourse(courseId, currentUser->getId());
-    if (!cRes.isOk() || cRes.value.getRole() == CourseRole::None) {
-        return Error::NoSuchCourse;
-    }
-    if (!Permissions::canManageCourse(Viewer{currentUser->getId(), cRes.value.getRole()})) {
-        return Error::NotCourseEducator;
-    }
-
-    const std::string trimmed = Validation::trim(folderId);
-    if (const Error err = Validation::checkPanoptoFolderId(trimmed); err != Error::None) {
-        return err;
-    }
-
-    if (!db->setPanoptoFolder(courseId, trimmed).isOk()) {
-        return Error::StorageError;
-    }
-    return db->getCourse(courseId, currentUser->getId());
 }
 
 CourseRole AppModel::getRole(int courseId) const {
@@ -897,7 +881,7 @@ Result<QuestionChange> AppModel::deleteAnswer(int answerId) {
 // ================= Recording [F2, F5] =================
 
 Result<Session> AppModel::attachRecording(int sessionId, const std::string& url,
-                                          long long offsetSeconds, RecordingSource source) {
+                                          long long offsetSeconds) {
     Course course;
     Viewer viewer;
     Result<Session> rawRes = loadSessionDetails(sessionId, course, viewer);
@@ -916,7 +900,7 @@ Result<Session> AppModel::attachRecording(int sessionId, const std::string& url,
         return err;
     }
 
-    Recording rec(trimmed, offsetSeconds, source);
+    Recording rec(trimmed, offsetSeconds);
     if (!db->setRecording(sessionId, rec).isOk()) {
         return Error::StorageError;
     }
@@ -935,42 +919,6 @@ Result<Session> AppModel::removeRecording(int sessionId) {
     }
 
     if (!db->clearRecording(sessionId).isOk()) {
-        return Error::StorageError;
-    }
-    return db->getSession(sessionId);
-}
-
-Result<Session> AppModel::matchRecording(int sessionId, const std::vector<RecordingCandidate>& candidates) {
-    Course course;
-    Viewer viewer;
-    Result<Session> rawRes = loadSessionDetails(sessionId, course, viewer);
-    if (!rawRes.isOk()) {
-        return rawRes.error;
-    }
-    if (!Permissions::canManageRecording(viewer, rawRes.value)) {
-        return viewer.role != CourseRole::Educator ? Error::NotCourseEducator : Error::SessionNotEnded;
-    }
-
-    const int index = Recording::findOverlapping(candidates, rawRes.value.getStartTime(), rawRes.value.getEndTime());
-    if (index < 0) {
-        return Error::RecordingNotReady;
-    }
-
-    // The candidates come from the app, so they get the same checks as a
-    // pasted link (R2): no javascript: or other non-http(s) URLs saved.
-    const auto& candidate = candidates[index];
-    const std::string url = Validation::trim(candidate.viewerUrl);
-    if (const Error err = Validation::checkRecordingUrl(url); err != Error::None) {
-        return err;
-    }
-    const long long offset = Recording::getOffsetBetween(candidate.start, rawRes.value.getStartTime());
-    // More than a day apart means Panopto sent bad data: say so, and let
-    // the educator paste the link instead (R3).
-    if (const Error err = Validation::checkRecordingOffset(offset); err != Error::None) {
-        return err;
-    }
-    Recording rec(url, offset, RecordingSource::Panopto);
-    if (!db->setRecording(sessionId, rec).isOk()) {
         return Error::StorageError;
     }
     return db->getSession(sessionId);

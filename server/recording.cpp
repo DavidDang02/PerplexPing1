@@ -8,11 +8,10 @@
 #include <string>
 #include <vector>
 
-Recording::Recording() : viewerUrl(""), offsetSeconds(0), source(RecordingSource::Manual) {}
+Recording::Recording() : viewerUrl(""), offsetSeconds(0) {}
 
-Recording::Recording(std::string viewerUrl, long long offsetSeconds,
-                      RecordingSource source)
-    : viewerUrl(std::move(viewerUrl)), offsetSeconds(offsetSeconds), source(source) {}
+Recording::Recording(std::string viewerUrl, long long offsetSeconds)
+    : viewerUrl(std::move(viewerUrl)), offsetSeconds(offsetSeconds) {}
 
 const std::string& Recording::getViewerUrl() const {
     return this->viewerUrl;
@@ -20,10 +19,6 @@ const std::string& Recording::getViewerUrl() const {
 
 long long Recording::getOffsetSeconds() const {
     return this->offsetSeconds;
-}
-
-RecordingSource Recording::getSource() const {
-    return this->source;
 }
 
 std::string Recording::toEmbedLink(const std::string& viewerLink) {
@@ -116,49 +111,6 @@ std::string Recording::getLinkAt(long long sessionSeconds) const {
     }
     const std::string start = "start=" + std::to_string(videoSeconds);
     return base + "?" + (kept.empty() ? start : kept + "&" + start) + fragment;
-}
-
-int Recording::findOverlapping(const std::vector<RecordingCandidate>& candidates,
-                               std::chrono::system_clock::time_point sessionStart,
-                               std::chrono::system_clock::time_point sessionEnd) {
-    // The candidate that overlaps the session the most wins; on a tie, the
-    // one that starts closest to the session. (A recording with no length
-    // counts as 70 minutes, so it can overlap the next lecture a little:
-    // taking the FIRST overlap could pick the wrong one.)
-    int best = -1;
-    long long bestOverlap = 0;
-    long long bestDistance = 0;
-    for (size_t i = 0; i < candidates.size(); ++i) {
-        const auto& c = candidates[i];
-        long long duration = c.durationSeconds > 0
-            ? c.durationSeconds
-            : Recording::kDefaultDurationSeconds;
-        auto candStart = c.start;
-        auto candEnd = c.start + std::chrono::seconds(duration);
-        if (!(candStart < sessionEnd && candEnd > sessionStart)) {
-            continue;
-        }
-        const long long overlap = std::chrono::duration_cast<std::chrono::seconds>(
-            std::min(candEnd, sessionEnd) - std::max(candStart, sessionStart)).count();
-        const long long distance = std::llabs(std::chrono::duration_cast<std::chrono::seconds>(
-            candStart - sessionStart).count());
-        if (best < 0 || overlap > bestOverlap || (overlap == bestOverlap && distance < bestDistance)) {
-            best = static_cast<int>(i);
-            bestOverlap = overlap;
-            bestDistance = distance;
-        }
-    }
-    return best;
-}
-
-long long Recording::getOffsetBetween(
-    std::chrono::system_clock::time_point recordingStart,
-    std::chrono::system_clock::time_point sessionStart) {
-    // The raw difference; the caller checks it against kMaxOffsetSeconds
-    // (Validation::checkRecordingOffset) so a bad match is an error, never
-    // a silent 0 that sends every jump to the wrong place.
-    auto diff = sessionStart - recordingStart;
-    return std::chrono::duration_cast<std::chrono::seconds>(diff).count();
 }
 
 bool Recording::parseTime(const std::string& text, long long& seconds) {

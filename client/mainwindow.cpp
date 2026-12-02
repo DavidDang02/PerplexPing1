@@ -97,7 +97,6 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     statusBox->hide();
     statusTimer = new QTimer(this);
     statusTimer->setSingleShot(true);
-    statusTimer->setInterval(kStatusHideMs);
     connect(statusTimer, &QTimer::timeout, this, &MainWindow::clearStatus);
 
     stack = new QStackedWidget(central);
@@ -156,7 +155,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     endedHint->setAlignment(Qt::AlignCenter);
     endedHint->setStyleSheet("color: palette(placeholder-text);");
     overlayLayout->addWidget(endedHint);
-    auto* continueButton = new QPushButton("Continue", endedOverlay);
+    auto* continueButton = new QPushButton("Return to course", endedOverlay);
     continueButton->setObjectName("ContinueButton");
     continueButton->setCursor(Qt::PointingHandCursor);
     continueButton->setMinimumSize(360, 96);
@@ -224,7 +223,7 @@ void MainWindow::showStatus(const QString& text, const QString& kind) {
     if (kind == "error") {
         statusTimer->stop();
     } else {
-        statusTimer->start();
+        statusTimer->start(kind == "success" ? kSuccessHideMs : kStatusHideMs);
     }
 }
 

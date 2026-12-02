@@ -5,7 +5,7 @@
 //
 // Pages call the slots below when the user does something, and listen to
 // the signals to know what to show. The controller:
-//   * sends the matching request (CONTRACT.md 6),
+//   * sends the matching request (server/protocol.h),
 //   * changes what it holds ONLY after the server says yes (so the screen
 //     never shows something that didn't save),
 //   * applies pushes from other users (live pings, answers, renames...),
@@ -43,7 +43,6 @@
 #include "user.h"
 
 class ServerClient;
-class PanoptoClient;
 
 // One entry in the navigation bar's bell menu. Data only: the view words it
 // (ViewText::formatNotification). Kept in memory for this login only.
@@ -53,14 +52,16 @@ struct AppNotification {
         StudentJoinedSession,  // educator: a student came into your live session
         SessionPublished,      // student: a session of your course was published
         QuestionAnswered,      // someone else answered a question you asked
+        SessionStarted,        // student: a session of your course went live
+        QuestionUnanswered,    // educator: a question has had no answer for 24 hours
     };
     Kind kind = Kind::SessionPublished;
     int courseId = 0;
-    int sessionId = 0;          // 0 for StudentJoinedCourse
+    int sessionId = 0;          // 0 for StudentJoinedCourse and SessionStarted (opens the course)
     std::string courseName;     // "" if the course isn't in My Courses yet
     std::string sessionName;    // "" for StudentJoinedCourse
     std::string studentName;
-    std::string questionText;   // QuestionAnswered only
+    std::string questionText;   // QuestionAnswered and QuestionUnanswered
     Session::Clock::time_point time;
     bool read = false;
 };
@@ -70,10 +71,16 @@ struct AppNotification {
 struct NotificationSettings {
     bool sessionPublished = true;   // a session of the course was published
     bool questionAnswered = true;   // someone answered your question
+    bool sessionStarted = true;     // student: a session of the course went live
     bool studentJoinedSession = true;  // educator: a student came into your live session
+    bool studentJoinedCourse = true;   // educator: a student joined the course
+    bool questionUnanswered = true;    // educator: a question has had no answer for 24 hours
     bool operator==(const NotificationSettings& o) const {
         return sessionPublished == o.sessionPublished && questionAnswered == o.questionAnswered &&
-               studentJoinedSession == o.studentJoinedSession;
+               sessionStarted == o.sessionStarted &&
+               studentJoinedSession == o.studentJoinedSession &&
+               studentJoinedCourse == o.studentJoinedCourse &&
+               questionUnanswered == o.questionUnanswered;
     }
 };
 
@@ -117,7 +124,6 @@ public:
         AnswerDeleted,
         RecordingAttached,
         RecordingRemoved,
-        PanoptoLinked,
         PasswordChanged,
         EmailUpdated,
         AccountDeleted,         // also when the account was deleted on another device
@@ -127,10 +133,8 @@ public:
     };
     Q_ENUM(Notice)
 
-    // `panopto` may be nullptr (then Find recording reports
-    // PanoptoNotConfigured). Neither is owned.
-    explicit AppController(ServerClient* client, PanoptoClient* panopto = nullptr,
-                           QObject* parent = nullptr);
+    // `client` is not owned.
+    explicit AppController(ServerClient* client, QObject* parent = nullptr);
 
     // ---- What the pages show (always the latest confirmed state) ----
     Page getPage() const;
@@ -153,9 +157,6 @@ public:
     const std::vector<Participant>& getParticipants() const;
     // The role in the open course (None if no course is open).
     CourseRole getRole() const;
-    // The name of the open course's Panopto folder, if it was linked from
-    // this app since it started ("" otherwise; the server keeps only the id).
-    QString getPanoptoFolderName() const;
     bool isBusy() const;  // a request this controller sent is still waiting
     // The bell menu, newest first (at most kMaxNotifications).
     const std::vector<AppNotification>& getNotifications() const;
@@ -233,13 +234,6 @@ public slots:
     // "4:30", "1:02:05" or "" for 0:00 (Recording::parseTime).
     void attachRecording(const QString& url, const QString& startsAt);
     void removeRecording();
-    // One-time setup: the educator signs in to Panopto (PanoptoClient) and
-    // pastes any lecture link of the course; the controller works out its
-    // folder and links it (linkPanoptoFolder).
-    void linkPanoptoFolder(const QString& lectureLink);
-    // "Find recording": asks Panopto for the linked folder's recordings and
-    // lets the server pick the one that overlaps the session.
-    void findRecording();
 
     // ---- Timeline ----
     // A click on the timeline at this many seconds into the session: emits
@@ -300,7 +294,6 @@ private:
                                const std::vector<Participant>& after);
 
     ServerClient* client;
-    PanoptoClient* panopto;
     Page page = Page::Login;
     bool connected = false;
     std::optional<User> user;
@@ -314,12 +307,27 @@ private:
     // (user id, course id) -> settings; only the ones changed from the defaults.
     std::map<std::pair<int, int>, NotificationSettings> notificationSettings;
     QPointer<QSettings> settingsStore;
+    // Unanswered questions already put in the bell, as (user, question), so
+    // a question isn't announced again at every login. Also kept in
+    // settingsStore, between runs.
+    std::set<std::pair<int, int>> seenUnanswered;
+    // True the first time; false if this question was already announced.
+    // Called even while the setting is off, so turning it back on doesn't
+    // bring up questions from earlier logins all at once.
+    bool markUnansweredSeen(int questionId);
+    // The server only sends questions from the last
+    // SessionQuestion::kUnansweredAfter + kUnansweredLookback (8 days), so a
+    // "seen" mark older than that (plus a day) can't be needed again and is
+    // removed, once per run.
+    static constexpr int kUnansweredSeenKeepDays =
+        static_cast<int>((SessionQuestion::kUnansweredAfter + SessionQuestion::kUnansweredLookback).count() / 24) + 1;
+    void pruneUnansweredSeen(int userId);
+    std::set<int> prunedSeenUsers;
     std::string sessionQuery;
     std::string questionQuery;
     bool unansweredOnly = false;
     std::set<QString> inFlight;
     int navigation = 0;  // +1 on every move to another page or user
-    std::map<int, QString> folderNames;  // course id -> linked Panopto folder name
     // Kept in memory only (never on disk), to log back in silently after the
     // connection drops; cleared on log out.
     QString rememberedName;

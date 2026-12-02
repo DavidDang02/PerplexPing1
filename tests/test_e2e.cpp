@@ -12,7 +12,10 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QHostAddress>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QUrlQuery>
 
 #include <chrono>
@@ -24,7 +27,6 @@
 
 #include "appcontroller.h"
 #include "database.h"
-#include "panoptoclient.h"
 #include "passwordhasher.h"
 #include "perplexserver.h"
 #include "protocol.h"
@@ -50,38 +52,9 @@ void settle(int ms = 150) {
     waitFor([] { return false; }, ms);
 }
 
-// A Panopto that answers from memory: one folder, the recordings the test
-// puts in it. Counts sign-ins so a test can check one was asked for.
-class FakePanopto : public PanoptoClient {
-public:
-    bool signedIn = false;
-    bool refuseSignIn = false;
-    int signIns = 0;
-    QString folderId = QStringLiteral("1b2c3d4e-0000-4a5b-8c9d-0123456789ab");
-    std::vector<RecordingCandidate> recordings;
-
-    bool isSignedIn() const override { return signedIn; }
-    void signIn(DoneHandler done) override {
-        ++signIns;
-        signedIn = !refuseSignIn;
-        done(signedIn ? Error::None : Error::PanoptoSignInFailed);
-    }
-    void findFolderOfLink(const QString& link, FolderHandler done) override {
-        if (!link.contains(QStringLiteral("Viewer.aspx?id="))) {
-            done(Error::PanoptoLinkInvalid, {}, {});
-            return;
-        }
-        done(Error::None, folderId, QStringLiteral("CSCI 187"));
-    }
-    void listRecordings(const QString&, RecordingsHandler done) override {
-        done(Error::None, recordings);
-    }
-};
-
 // One running copy of the app, as one person.
 struct App {
     ServerClient client;
-    FakePanopto panopto;
     AppController controller;
     std::vector<Notice> notices;
     std::vector<std::pair<QString, Error>> failures;
@@ -90,7 +63,7 @@ struct App {
 
     explicit App(int port)
         : client(QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(port))),
-          controller(&client, &panopto) {
+          controller(&client) {
         QObject::connect(&controller, &AppController::notice,
                          [this](Notice n) { notices.push_back(n); });
         QObject::connect(&controller, &AppController::requestFailed,
@@ -440,45 +413,6 @@ TEST_CASE("E2E: search boxes filter sessions and questions without asking the se
     CHECK(prof->getVisibleSessions().size() == 1);
 }
 
-TEST_CASE("E2E: Find recording through Panopto, with the one-time folder link") {
-    Lecture l;
-    App& prof = *l.prof;
-    prof->endSession();
-    REQUIRE(waitFor([&] { return prof->getPage() == Page::SessionViewer; }));
-
-    // Before the folder is linked.
-    prof->findRecording();
-    CHECK(prof.failure(Request::kCheckRecording) == Error::PanoptoFolderNotLinked);
-
-    // Link it from a lecture link: signs in first.
-    prof->linkPanoptoFolder(QStringLiteral("not a link"));
-    CHECK(prof.failure(Request::kLinkPanoptoFolder) == Error::PanoptoLinkInvalid);
-    CHECK(prof.panopto.signIns == 1);
-    prof->linkPanoptoFolder(QStringLiteral("https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=f0bc"));
-    REQUIRE(waitFor([&] { return prof->getOpenCourse()->course.hasPanoptoFolder(); }));
-    CHECK(prof.got(Notice::PanoptoLinked));
-
-    // Panopto still processing: nothing overlaps yet.
-    prof->findRecording();
-    CHECK(waitFor([&] { return prof.failures.back().second == Error::RecordingNotReady; }));
-
-    // Now it's there: recording started 5 minutes before the session.
-    RecordingCandidate lecture;
-    lecture.viewerUrl = "https://scu.hosted.panopto.com/Panopto/Pages/Viewer.aspx?id=lec1";
-    lecture.name = "CSCI 187";
-    lecture.start = prof.open().getStartTime() - std::chrono::minutes(5);
-    lecture.durationSeconds = 70 * 60;
-    prof.panopto.recordings = {lecture};
-    prof->findRecording();
-    REQUIRE(waitFor([&] { return prof.open().getRecording() != nullptr; }));
-    CHECK(prof.open().getRecording()->getOffsetSeconds() == 300);
-    CHECK(prof.open().getRecording()->getSource() == RecordingSource::Panopto);
-    CHECK(prof.panopto.signIns == 1);  // stayed signed in
-
-    // A student never gets the course's folder id.
-    CHECK_FALSE((*l.ana)->getOpenCourse()->course.hasPanoptoFolder());
-}
-
 TEST_CASE("E2E: the server going away mid-lecture, then coming back") {
     Lecture l;
     App& ana = *l.ana;
@@ -772,6 +706,54 @@ TEST_CASE("E2E: notification settings turn a course's notifications off, per use
     ana->logIn(QStringLiteral("ana"), QStringLiteral("password123"));
     REQUIRE(waitFor([&] { return ana->getPage() == Page::Courses; }));
     CHECK_FALSE(ana->getNotificationSettings(courseId).sessionPublished);
+}
+
+TEST_CASE("E2E: an unanswered question reaches the bell once, and not after its setting was off") {
+    Lecture l;
+    App& prof = *l.prof;
+    const int courseId = prof->getOpenCourse()->course.getId();
+    const int sessionId = prof.open().getId();
+    const int userId = prof->getUser()->getId();
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QSettings store(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const QString seen = QStringLiteral("notifications/user%1/unansweredSeen/").arg(userId);
+    // From earlier runs: one seen long ago, one saved before dates were kept.
+    store.setValue(seen + "q1", QDateTime::currentDateTimeUtc().addDays(-30).toString(Qt::ISODate));
+    store.setValue(seen + "q2", true);
+    prof->setSettingsStore(&store);
+
+    // What the server sends for a question unanswered for 24 hours.
+    auto overdue = [&](int questionId) {
+        QJsonObject push = Protocol::makeMessage(Protocol::Reply::kQuestionUnanswered);
+        push[Protocol::Field::kCourseId] = courseId;
+        push[Protocol::Field::kSessionId] = sessionId;
+        push[Protocol::Field::kQuestionId] = questionId;
+        push[Protocol::Field::kName] = QStringLiteral("Lecture 1: Recursion");
+        push[Protocol::Field::kText] = QStringLiteral("Why?");
+        emit prof.client.pushReceived(push);
+    };
+
+    // Turned off: nothing in the bell, but the question counts as seen.
+    NotificationSettings off;
+    off.questionUnanswered = false;
+    prof->setNotificationSettings(courseId, off);
+    overdue(9001);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 0);
+
+    // Turned back on: that old question stays quiet; a new one shows once.
+    prof->setNotificationSettings(courseId, NotificationSettings{});
+    overdue(9001);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 0);
+    overdue(9002);
+    overdue(9002);
+    CHECK(countKind(prof.controller, Kind::QuestionUnanswered) == 1);
+
+    // Old marks are let go; an undated one gets a date; new ones are kept.
+    CHECK_FALSE(store.contains(seen + "q1"));
+    CHECK(QDateTime::fromString(store.value(seen + "q2").toString(), Qt::ISODate).isValid());
+    CHECK(store.contains(seen + "q9001"));
+    CHECK(store.contains(seen + "q9002"));
 }
 
 namespace {

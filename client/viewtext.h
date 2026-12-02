@@ -100,7 +100,7 @@ QString formatAnswerRow(const Answer& answer);
 // (+ "  ·  most confusing" on the peak bar).
 QString formatBucket(const Timeline::Bucket& bucket, long long bucketSeconds, bool isPeak);
 
-// "Starts at 4:30 in the video  ·  matched from Panopto" / "  ·  pasted link".
+// "Session starts at 4:30 in the video" / "Session starts 0:30 before the video".
 QString formatRecording(const Recording& recording);
 
 // How long ago, for the bell menu: "Just now", "5 min ago", "3 h ago",
