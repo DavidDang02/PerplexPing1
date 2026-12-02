@@ -113,6 +113,7 @@ if(BUILD_TESTS)
         tests/test_viewtext.cpp
         tests/test_e2e.cpp
         tests/test_widgets.cpp
+        tests/test_client_features.cpp
         ${APP_SOURCES_NO_MAIN}
         server/database.cpp
         server/appmodel.cpp
