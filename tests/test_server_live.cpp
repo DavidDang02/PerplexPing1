@@ -564,6 +564,13 @@ TEST_CASE("Notifications: the educator hears of questions unanswered for 24 hour
     REQUIRE(answered.isOk());
     REQUIRE(room.db.addAnswer(answered.value.getId(), anaId, "Yes", now - hours(29)).isOk());
 
+    // While the session is live its questions can't be answered yet: no alert.
+    FakeApp profLive(room.server->port());
+    REQUIRE(profLive.send(Request::kLogin,
+        fields({{Field::kName, QStringLiteral("prof")}, {Field::kPassword, QStringLiteral("password123")}}))[Field::kOk].toBool());
+    CHECK(profLive.getsNo(Reply::kQuestionUnanswered));
+    REQUIRE(room.db.setSessionEnd(room.sessionId, now - hours(1)).isOk());
+
     // The educator logs in on another app: told about the one overdue question.
     FakeApp profAgain(room.server->port());
     const QJsonObject login = profAgain.send(Request::kLogin,

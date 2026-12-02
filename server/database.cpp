@@ -908,6 +908,7 @@ FROM SessionQuestions q
 JOIN Sessions s ON s.session_id = q.session_id
 JOIN Courses c ON c.course_id = s.course_id
 WHERE c.educator_id = :uid
+  AND s.end_date IS NOT NULL
   AND q.question_time >= :from AND q.question_time <= :to
   AND NOT EXISTS (SELECT 1 FROM Answers a WHERE a.question_id = q.question_id)
 ORDER BY q.question_time, q.question_id;)sql");
