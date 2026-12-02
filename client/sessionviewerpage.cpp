@@ -16,7 +16,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QMouseEvent>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSet>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -387,6 +389,12 @@ SessionViewerPage::SessionViewerPage(AppController* controller, QWidget* parent)
     connect(unansweredBox, &QCheckBox::toggled, this, search);
 
     connect(questionTree, &QTreeWidget::currentItemChanged, this, &SessionViewerPage::updateButtons);
+    // Clicking off the selected question (or Esc) lets go of it, so it is
+    // always clear whether an answer would go to a question (eventFilter).
+    qApp->installEventFilter(this);
+    auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    escape->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(escape, &QShortcut::activated, this, &SessionViewerPage::clearQuestionSelection);
     connect(questionTree, &QTreeWidget::itemClicked, this, &SessionViewerPage::onItemClicked);
     connect(deleteQuestionButton, &QPushButton::clicked, this, &SessionViewerPage::deleteQuestion);
     connect(editAnswerButton, &QPushButton::clicked, this, &SessionViewerPage::editAnswer);
@@ -550,7 +558,49 @@ void SessionViewerPage::fitQuestionList() {
     questionTree->setFixedHeight(height + 2 * questionTree->frameWidth() + 4);
 }
 
+void SessionViewerPage::clearQuestionSelection() {
+    if (questionTree->currentItem() == nullptr && questionTree->selectedItems().isEmpty()) {
+        return;
+    }
+    questionTree->clearSelection();
+    questionTree->setCurrentItem(nullptr);  // updateButtons: the answer box goes back to "Pick a question"
+    updateButtons();
+}
+
+bool SessionViewerPage::keepsQuestionSelected(QWidget* clicked) const {
+    // Clicks on a question or answer row, or on what acts on the selected
+    // one (answer box, its buttons), keep it. So does scrolling.
+    if (qobject_cast<QScrollBar*>(clicked)) {
+        return true;
+    }
+    for (const QWidget* keep : {static_cast<QWidget*>(answerEdit), static_cast<QWidget*>(answerButton),
+                                static_cast<QWidget*>(deleteQuestionButton),
+                                static_cast<QWidget*>(editAnswerButton),
+                                static_cast<QWidget*>(deleteAnswerButton)}) {
+        if (clicked == keep || keep->isAncestorOf(clicked)) {
+            return true;
+        }
+    }
+    if (clicked == questionTree->viewport()) {
+        return false;  // the empty space under the rows (checked by itemAt in eventFilter)
+    }
+    return questionTree->isAncestorOf(clicked);
+}
+
 bool SessionViewerPage::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::MouseButtonPress && isVisible()) {
+        auto* clicked = qobject_cast<QWidget*>(watched);
+        if (clicked && clicked->window() == window() && isAncestorOf(clicked)) {
+            bool keep = keepsQuestionSelected(clicked);
+            if (clicked == questionTree->viewport()) {
+                const auto* press = static_cast<QMouseEvent*>(event);
+                keep = questionTree->itemAt(press->position().toPoint()) != nullptr;
+            }
+            if (!keep) {
+                clearQuestionSelection();
+            }
+        }
+    }
     if (watched == questionTree->viewport() && event->type() == QEvent::Resize) {
         // Wait until the resize is done; changing only the height can't loop.
         QTimer::singleShot(0, this, &SessionViewerPage::fitQuestionList);

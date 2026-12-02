@@ -60,6 +60,9 @@ private:
     // exactly as tall as its rows, so no empty gap sits under it.
     void fitQuestionList();
     bool eventFilter(QObject* watched, QEvent* event) override;
+    // Lets go of the selected question or answer (a click off it, or Esc).
+    void clearQuestionSelection();
+    bool keepsQuestionSelected(QWidget* clicked) const;
 
     int shownSessionId = 0;
 
