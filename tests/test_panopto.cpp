@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QUrlQuery>
 
 #include "panoptooauthclient.h"
 #include "recording.h"
@@ -80,4 +81,22 @@ TEST_CASE("Panopto: settings come from .env, and a secret line is never read") {
     SUBCASE("no file and no environment: not set up") {
         CHECK_FALSE(PanoptoOAuthClient::loadSettings(dir.filePath("missing.env")).isComplete());
     }
+}
+
+TEST_CASE("Panopto sign-in asks for a token (implicit flow), never a secret") {
+    PanoptoOAuthClient::Settings settings;
+    settings.host = "scu.hosted.panopto.com";
+    settings.clientId = "abc-123";
+    const QUrl url = PanoptoOAuthClient::makeAuthorizeUrl(settings, "state42");
+    CHECK(url.scheme() == "https");
+    CHECK(url.host() == "scu.hosted.panopto.com");
+    CHECK(url.path() == "/Panopto/oauth2/connect/authorize");
+    const QUrlQuery query(url);
+    CHECK(query.queryItemValue("client_id") == "abc-123");
+    CHECK(query.queryItemValue("response_type") == "token");
+    CHECK(query.queryItemValue("scope") == "api");  // no "openid" with a token-only reply
+    CHECK(query.queryItemValue("state") == "state42");
+    CHECK(query.queryItemValue("redirect_uri", QUrl::FullyDecoded) == "http://localhost:8080/callback");
+    CHECK_FALSE(query.hasQueryItem("code_challenge"));
+    CHECK_FALSE(query.hasQueryItem("client_secret"));
 }

@@ -1,7 +1,7 @@
 // CONTROLLER (external system): talks to SCU's Panopto for "Find
-// recording". Runs in the APP, signed in as the educator (Panopto OAuth with
-// PKCE in the browser: the app never sees their SCU password, and no client
-// secret is ever in the app or on GitHub). The server never talks to
+// recording". Runs in the APP, signed in as the educator (Panopto OAuth,
+// implicit flow, in the browser: the app never sees their SCU password, and
+// no client secret is ever in the app or on GitHub). The server never talks to
 // Panopto and stores no Panopto token.
 //
 // This is the interface AppController uses. PanoptoOAuthClient

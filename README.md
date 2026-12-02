@@ -65,13 +65,13 @@ To try it (or grade it) with a class already set up: after building, `python3 sc
 
 Without this the app works fully; only **Find recording** says Panopto isn't set up, and pasting a recording link still works.
 
-1. You need the client id of a Panopto API client (made in Panopto under your user settings → API Clients) whose redirect URL is `http://localhost:8080/callback`.
+1. You need the client id of a Panopto API client (made in Panopto under your user settings → API Clients) of type **JavaScript Web Application** (the type with no client secret), with CORS origin `http://localhost:8080` and redirect URL `http://localhost:8080/callback`.
 2. Create a file named `.env` in the folder you start the app from (it is git-ignored, never commit it):
    ```
    PANOPTO_HOST=santaclarauniversity.hosted.panopto.com
    PANOPTO_CLIENT_ID=<your client id>
    ```
-   (or set the same names as environment variables). The app reads only these two (and an optional `PANOPTO_REDIRECT_URL`). It needs **no client secret**: sign-in uses OAuth 2 with PKCE in your browser, so the app never sees your SCU password and the server never sees any Panopto token.
+   (or set the same names as environment variables). The app reads only these two (and an optional `PANOPTO_REDIRECT_URL`). It needs **no client secret**: sign-in uses the OAuth 2 implicit flow in your browser, so the app never sees your SCU password and the server never sees any Panopto token.
 3. In a course, open an ended session → **Link Panopto folder** → sign in → paste any lecture link of the course. From then on, **Find recording** lines up each lecture's recording by itself (Panopto may take a while after class to post it; press again later if it isn't there yet).
 
 ## Tests

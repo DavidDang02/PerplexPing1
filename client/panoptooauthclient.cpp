@@ -1,6 +1,5 @@
 #include "panoptooauthclient.h"
 
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFile>
@@ -14,10 +13,6 @@
 #include <QUrlQuery>
 
 namespace {
-
-QByteArray base64Url(const QByteArray& bytes) {
-    return bytes.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
-}
 
 Recording::Clock::time_point toTimePoint(const QDateTime& time) {
     return Recording::Clock::time_point(std::chrono::milliseconds(time.toMSecsSinceEpoch()));
@@ -81,7 +76,22 @@ PanoptoOAuthClient::PanoptoOAuthClient(Settings settings, QObject* parent)
 }
 
 bool PanoptoOAuthClient::isSignedIn() const {
-    return !token.isEmpty();
+    return !token.isEmpty() && QDateTime::currentDateTimeUtc() < tokenExpires;
+}
+
+QUrl PanoptoOAuthClient::makeAuthorizeUrl(const Settings& settings, const QString& state) {
+    // Implicit flow: the token itself comes back (after '#'), so there is no
+    // code to trade and no secret. Only the "api" scope: Panopto refuses
+    // identity scopes ("openid") when only a token is asked for.
+    QUrl authorize("https://" + settings.host + "/Panopto/oauth2/connect/authorize");
+    QUrlQuery query;
+    query.addQueryItem("client_id", settings.clientId);
+    query.addQueryItem("response_type", "token");
+    query.addQueryItem("redirect_uri", settings.redirect.toString());
+    query.addQueryItem("scope", "api");
+    query.addQueryItem("state", state);
+    authorize.setQuery(query);
+    return authorize;
 }
 
 void PanoptoOAuthClient::signIn(DoneHandler done) {
@@ -93,29 +103,10 @@ void PanoptoOAuthClient::signIn(DoneHandler done) {
         finishSignIn(Error::PanoptoPortBusy);
         return;
     }
-    // PKCE: send a hash of a random secret now, the secret itself with the code.
-    QByteArray random(32, 0);
-    for (char& c : random) {
-        c = static_cast<char>(QRandomGenerator::system()->bounded(256));
-    }
-    verifier = base64Url(random);
-    const QByteArray challenge = base64Url(QCryptographicHash::hash(verifier, QCryptographicHash::Sha256));
     // A new state: a callback from an older, abandoned tab no longer counts.
     expectedState = QString::number(QRandomGenerator::system()->generate64(), 16);
-    const QString state = expectedState;
     signInTimer.start();
-
-    QUrl authorize("https://" + settings.host + "/Panopto/oauth2/connect/authorize");
-    QUrlQuery query;
-    query.addQueryItem("client_id", settings.clientId);
-    query.addQueryItem("response_type", "code");
-    query.addQueryItem("redirect_uri", settings.redirect.toString());
-    query.addQueryItem("scope", "openid api");
-    query.addQueryItem("state", state);
-    query.addQueryItem("code_challenge", QString::fromLatin1(challenge));
-    query.addQueryItem("code_challenge_method", "S256");
-    authorize.setQuery(query);
-    if (!QDesktopServices::openUrl(authorize)) {
+    if (!QDesktopServices::openUrl(makeAuthorizeUrl(settings, expectedState))) {
         finishSignIn(Error::PanoptoSignInFailed);
     }
 }
@@ -159,46 +150,29 @@ void PanoptoOAuthClient::onCallback(QTcpSocket* socket) {
         reply(socket, "");  // e.g. favicon.ico
         return;
     }
-    reply(socket, "<html><body style='font-family:sans-serif;text-align:center;margin-top:4em'>"
-                  "<h2>PerplexPing</h2><p>You're signed in to Panopto. You can close this tab.</p>"
-                  "</body></html>");
     catcher.close();
-    if (query.hasQueryItem("error") ||
-        expectedState.isEmpty() || query.queryItemValue("state", QUrl::FullyDecoded) != expectedState) {
+    const bool ok = !query.hasQueryItem("error") && !expectedState.isEmpty() &&
+                    query.queryItemValue("state", QUrl::FullyDecoded) == expectedState &&
+                    query.hasQueryItem("access_token");
+    // The tab says what really happened (checked above), not just that it came back.
+    reply(socket, ok ? "<html><body style='font-family:sans-serif;text-align:center;margin-top:4em'>"
+                       "<h2>PerplexPing</h2><p>You're signed in to Panopto. You can close this tab.</p>"
+                       "</body></html>"
+                     : "<html><body style='font-family:sans-serif;text-align:center;margin-top:4em'>"
+                       "<h2>PerplexPing</h2><p>Panopto sign-in didn't finish. Close this tab and "
+                       "try again in the app.</p></body></html>");
+    if (!ok) {
         finishSignIn(Error::PanoptoSignInFailed);
-    } else if (query.hasQueryItem("access_token")) {
-        token = query.queryItemValue("access_token", QUrl::FullyDecoded);
-        finishSignIn(Error::None);
-    } else if (query.hasQueryItem("code")) {
-        exchangeCode(query.queryItemValue("code", QUrl::FullyDecoded));
-    } else {
-        finishSignIn(Error::PanoptoSignInFailed);
+        return;
     }
-}
-
-void PanoptoOAuthClient::exchangeCode(const QString& code) {
-    QNetworkRequest request(QUrl("https://" + settings.host + "/Panopto/oauth2/connect/token"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
-    QUrlQuery body;
-    body.addQueryItem("grant_type", "authorization_code");
-    body.addQueryItem("code", code);
-    body.addQueryItem("redirect_uri", settings.redirect.toString());
-    body.addQueryItem("code_verifier", QString::fromLatin1(verifier));
-    body.addQueryItem("client_id", settings.clientId);  // public client: no secret
-    QNetworkReply* answer = net.post(request, body.toString(QUrl::FullyEncoded).toUtf8());
-    connect(answer, &QNetworkReply::finished, this, [this, answer] {
-        answer->deleteLater();
-        const QJsonObject json = QJsonDocument::fromJson(answer->readAll()).object();
-        if (json.contains("access_token")) {
-            token = json["access_token"].toString();
-            finishSignIn(Error::None);
-        } else {
-            finishSignIn(answer->error() == QNetworkReply::NoError ||
-                                 answer->error() >= QNetworkReply::ContentAccessDenied
-                             ? Error::PanoptoSignInFailed
-                             : Error::PanoptoUnreachable);
-        }
-    });
+    token = query.queryItemValue("access_token", QUrl::FullyDecoded);
+    // expires_in is in seconds; a minute early, so a call never starts with a
+    // token about to run out. Missing or odd: assume an hour.
+    bool hasLifetime = false;
+    const int lifetime = query.queryItemValue("expires_in").toInt(&hasLifetime);
+    tokenExpires = QDateTime::currentDateTimeUtc().addSecs(
+        (hasLifetime && lifetime > 60 ? lifetime : kDefaultTokenSeconds) - 60);
+    finishSignIn(Error::None);
 }
 
 void PanoptoOAuthClient::finishSignIn(Error error) {
