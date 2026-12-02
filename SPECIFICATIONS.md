@@ -88,8 +88,8 @@ tests/     doctest suites (see Tests)
 | `viewtext.h/.cpp` | `ViewText`: every sentence the pages show (times, durations, offsets, status, roles, authors, notices, one sentence per error). |
 | `mainwindow.h/.cpp` | `MainWindow`: switches pages on `pageChanged`, shows the "Can't reach the server" banner and the notice line, and the full-window "Your educator has ended the session" message with a Continue button (on `notice(SessionEndedByEducator)`). |
 | `loginpage.h/.cpp` | `LoginPage`: username, password, email; Log In and Create Account. |
-| `navbar.h/.cpp` | `NavBar`: the top bar. Inside a course: the people list (list icon; members and roles, educator first) and the settings cog; always: the bell and the account menu. |
-| `coursesettingsmenu.h/.cpp` | `CourseSettingsMenu`: the cog's dropdown. Educator: course name, Anonymous, Questions shared, Save, Delete Course. Everyone: the notification boxes for their role. |
+| `navbar.h/.cpp` | `NavBar`: the top bar. Inside a course: the people list (list icon; members and roles, educator first); always: the bell and the account menu. Under it, inside a course, a second row: the path (My Courses › course › session; each earlier step is a link back to it) and, at the right, the cog ("Course settings" / "Notification settings") that opens CourseSettingsMenu. |
+| `coursesettingsmenu.h/.cpp` | `CourseSettingsMenu`: the dropdown of the cog in the nav bar's course row. Educator: course name, Anonymous, Questions shared, Save, Delete Course. Everyone: the notification boxes for their role. |
 | `coursepage.h/.cpp` | `CoursePage`: the course code (click to copy), the session list, Start Session (with Require the session code), and Join for the live session (asks for the code when required). |
 | `educatorlivepage.h/.cpp` | `EducatorLivePage`: the session code (click to copy), counts, timeline so far, students connected (left half), a ticking timer and End Session (right half). |
 | `timelinewidget.h/.cpp` | `TimelineWidget`: the timeline bars (Lost red, questions blue, peak outlined), and `makeLegend` for the colour key next to each timeline heading. |

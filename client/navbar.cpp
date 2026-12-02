@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 #include <QApplication>
 #include <QEvent>
@@ -54,22 +55,6 @@ QIcon makeUserIcon(const QColor& color, qreal dpr) {
     p.setBrush(color);
     p.drawEllipse(QPointF(kIconSize / 2.0, kIconSize * 0.40), kIconSize * 0.17, kIconSize * 0.17);
     p.drawEllipse(QPointF(kIconSize / 2.0, kIconSize * 0.98), kIconSize * 0.34, kIconSize * 0.30);
-    return QIcon(pixmap);
-}
-
-// A left arrow, for going back.
-QIcon makeBackIcon(const QColor& color, qreal dpr) {
-    QPixmap pixmap = blankIcon(dpr);
-    QPainter p(&pixmap);
-    p.setRenderHint(QPainter::Antialiasing);
-    const qreal s = kIconSize;
-    p.setPen(QPen(color, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawLine(QPointF(s * 0.24, s * 0.50), QPointF(s * 0.78, s * 0.50));
-    QPainterPath head;
-    head.moveTo(s * 0.46, s * 0.26);
-    head.lineTo(s * 0.22, s * 0.50);
-    head.lineTo(s * 0.46, s * 0.74);
-    p.drawPath(head);
     return QIcon(pixmap);
 }
 
@@ -198,6 +183,27 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
     separator->setStyleSheet("#NavBarSeparator { background-color: palette(mid); border: none; }");
     outer->addWidget(separator);
 
+    // ---- The course row: the path at the left, the cog at the right ----
+    courseRow = new QWidget(this);
+    auto* courseRowOuter = new QVBoxLayout(courseRow);
+    courseRowOuter->setContentsMargins(0, 0, 0, 0);
+    courseRowOuter->setSpacing(0);
+    auto* courseRowLayout = new QHBoxLayout;
+    courseRowLayout->setContentsMargins(16, 4, 12, 4);
+    courseRowLayout->setSpacing(4);
+    courseRowOuter->addLayout(courseRowLayout);
+    auto* courseRowLine = new QFrame(courseRow);
+    courseRowLine->setObjectName("NavBarSeparator");
+    courseRowLine->setFixedHeight(1);
+    courseRowLine->setStyleSheet("#NavBarSeparator { background-color: palette(midlight); border: none; }");
+    courseRowOuter->addWidget(courseRowLine);
+    crumbsLayout = new QHBoxLayout;
+    crumbsLayout->setSpacing(2);
+    courseRowLayout->addLayout(crumbsLayout);
+    courseRowLayout->addStretch();
+    outer->addWidget(courseRow);
+    courseRow->hide();
+
     // ---- Left: the app's name, which goes home ----
     brandButton = new QPushButton("PerplexPing", this);
     brandButton->setFlat(true);
@@ -211,12 +217,9 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
     brandButton->setStyleSheet("QPushButton { border: none; padding: 2px 4px; text-align: left;"
                                " background: transparent; }"
                                "QPushButton:hover { color: palette(highlight); }");
-    // Then the back arrow, on every page but My Courses.
-    backButton = makeIconButton("Back", this);
     auto* left = new QHBoxLayout;
     left->setSpacing(8);
     left->addWidget(brandButton);
-    left->addWidget(backButton);
     left->addStretch();
 
     // ---- Middle: "Educator View" / "Student View" inside a course ----
@@ -227,17 +230,21 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
     viewLabel->setFont(viewFont);
     viewLabel->setAlignment(Qt::AlignCenter);
 
-    // ---- Right: people and cog (in a course), bell, then user ----
+    // ---- Right: people (in a course), bell, then user ----
     membersButton = makeIconButton("People", this);
-    settingsButton = makeIconButton("Settings", this);
     bellButton = makeIconButton("Notifications", this);
     userButton = makeIconButton("Account", this);
     auto* right = new QHBoxLayout;
     right->addStretch();
     right->addWidget(membersButton);
-    right->addWidget(settingsButton);
     right->addWidget(bellButton);
     right->addWidget(userButton);
+
+    // The cog with its words, at the right of the course row.
+    settingsButton = makeIconButton("Course settings", courseRow);
+    settingsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    settingsButton->setIconSize(QSize(kIconSize * 2 / 3, kIconSize * 2 / 3));
+    courseRowLayout->addWidget(settingsButton);
 
     // Three columns, the outer two always the same width, so the middle
     // label sits at the bar's centre whatever is on either side.
@@ -345,7 +352,6 @@ NavBar::NavBar(AppController* controller, QWidget* parent)
 
     // ---- Wiring ----
     connect(brandButton, &QPushButton::clicked, controller, &AppController::goHome);
-    connect(backButton, &QToolButton::clicked, this, &NavBar::goBack);
     connect(bellButton, &QToolButton::clicked, this, [this] {
         refreshNotifications();
         showPopup(bellPopup, bellButton);
@@ -468,40 +474,86 @@ void NavBar::changeEvent(QEvent* event) {
     QFrame::changeEvent(event);
 }
 
-void NavBar::goBack() {
+void NavBar::refreshCrumbs() {
     using Page = AppController::Page;
-    switch (controller->getPage()) {
-        case Page::Course:
-            controller->goHome();
-            break;
-        case Page::StudentLive:
-        case Page::EducatorLive:  // the session keeps running
-        case Page::SessionViewer:
-            controller->leaveSession();
-            break;
-        default:
-            break;
+    const Page page = controller->getPage();
+    const auto& detail = controller->getOpenCourse();
+    const auto& session = controller->getOpenSession();
+    const bool inSession = page == Page::StudentLive || page == Page::EducatorLive ||
+                           page == Page::SessionViewer;
+    const QString courseName = detail ? QString::fromStdString(detail->course.getName()) : QString();
+    const QString sessionName = inSession && session ? QString::fromStdString(session->getName()) : QString();
+
+    // Rebuilt only when it changes, so a link under the mouse isn't
+    // replaced on every redraw.
+    const QString key = courseName + QChar(0) + sessionName + QChar(0) + QString::number(inSession);
+    if (key == shownCrumbs) {
+        return;
+    }
+    shownCrumbs = key;
+    // deleteLater: the link that was just clicked may be one of them.
+    while (QLayoutItem* item = crumbsLayout->takeAt(0)) {
+        if (QWidget* widget = item->widget()) {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+
+    // Long names are cut with "…"; the whole name is in the tooltip.
+    constexpr int kMaxCrumbWidth = 420;
+    auto fitted = [this](const QString& text) {
+        return fontMetrics().elidedText(text, Qt::ElideRight, kMaxCrumbWidth);
+    };
+    auto addLink = [this, &fitted](const QString& text, const std::function<void()>& go) {
+        auto* link = new QPushButton(fitted(text), courseRow);
+        link->setToolTip(text);
+        link->setCursor(Qt::PointingHandCursor);
+        link->setFocusPolicy(Qt::TabFocus);
+        link->setStyleSheet("QPushButton { border: none; background: transparent; padding: 2px 4px;"
+                            " color: palette(link); }"
+                            "QPushButton:hover { text-decoration: underline; }");
+        connect(link, &QPushButton::clicked, this, go);
+        crumbsLayout->addWidget(link);
+    };
+    auto addSeparator = [this] {
+        auto* arrow = new QLabel("›", courseRow);
+        arrow->setStyleSheet("color: palette(placeholder-text); padding: 0 4px;");
+        crumbsLayout->addWidget(arrow);
+    };
+    auto addCurrent = [this, &fitted](const QString& text) {
+        auto* here = new QLabel(fitted(text), courseRow);
+        here->setToolTip(text);
+        here->setStyleSheet("font-weight: 600; padding: 2px 4px;");
+        crumbsLayout->addWidget(here);
+    };
+
+    addLink("My Courses", [this] { controller->goHome(); });
+    addSeparator();
+    const QString courseText = courseName.isEmpty() ? QString("Course") : courseName;
+    if (inSession) {
+        // The session keeps running when the educator steps out of it.
+        addLink(courseText, [this] { controller->leaveSession(); });
+        addSeparator();
+        addCurrent(sessionName.isEmpty() ? QString("Session") : sessionName);
+    } else {
+        addCurrent(courseText);
     }
 }
 
 void NavBar::refreshPageControls() {
     using Page = AppController::Page;
     const Page page = controller->getPage();
-    // Where the arrow goes, as its tooltip ("" = nowhere: hidden).
-    QString back;
-    switch (page) {
-        case Page::Course:        back = "Back to My Courses"; break;
-        case Page::StudentLive:   back = "Leave session"; break;
-        case Page::EducatorLive:
-        case Page::SessionViewer: back = "Back to course"; break;
-        default: break;
-    }
-    backButton->setToolTip(back);
-    backButton->setVisible(!back.isEmpty());
-
     const bool inCourse = page != Page::Login && page != Page::Courses;
     viewLabel->setText(inCourse ? ViewText::formatRoleView(controller->getRole()) : QString());
-    settingsButton->setVisible(inCourse);
+    courseRow->setVisible(inCourse);
+    if (inCourse) {
+        refreshCrumbs();
+        const bool educator = controller->getRole() == CourseRole::Educator;
+        settingsButton->setText(educator ? " Course settings" : " Notification settings");
+        settingsButton->setToolTip(educator ? "This course's settings and notifications"
+                                            : "Which of this course's notifications you get");
+    }
     membersButton->setVisible(inCourse);
     if (!inCourse) {
         membersPopup->hide();
@@ -579,7 +631,7 @@ void NavBar::refreshNotifications() {
 }
 
 void NavBar::updateIcons() {
-    if (!bellButton || !userButton || !backButton || !settingsButton || !membersButton) {
+    if (!bellButton || !userButton || !settingsButton || !membersButton) {
         return;  // still being built
     }
     const QColor color = palette().color(QPalette::WindowText);
@@ -589,7 +641,6 @@ void NavBar::updateIcons() {
     bellButton->setToolTip(unread > 0 ? QString("Notifications (%1 unread)").arg(unread)
                                       : QString("Notifications"));
     userButton->setIcon(makeUserIcon(color, dpr));
-    backButton->setIcon(makeBackIcon(color, dpr));
     settingsButton->setIcon(makeCogIcon(color, dpr));
     membersButton->setIcon(makeListIcon(color, dpr));
 }

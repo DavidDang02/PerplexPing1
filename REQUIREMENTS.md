@@ -15,8 +15,8 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 ### Courses
 - Create a course (you become its educator). It gets a 6-character **course code**.
 - Join a course by typing its code (you become a student of it).
-- See **My Courses**: every course you teach or take.
-- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (the cog in the top bar). See the course code on the course page and click it to copy it.
+- See **My Courses**: every course you teach or take. Inside a course, a path under the top bar (My Courses › course › session) shows where you are; click any step to go back to it.
+- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (**Course settings**, the cog at the right of the row under the top bar, on the course page and its sessions). See the course code on the course page and click it to copy it.
 - Everyone in a course: open the **people list** (the list icon in the top bar): every member with their role, the educator first, then the students by name.
 
 ### A lecture (session)

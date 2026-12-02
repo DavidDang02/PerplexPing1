@@ -161,7 +161,7 @@ The controller is done: `client/appcontroller.h` has one **slot** per user actio
 
 `MainWindow` already switches pages on `pageChanged(page)` and shows the "Can't reach the server" banner on `connectionChanged(false)`. Each page below replaces a placeholder in `MainWindow`. On `notice(SessionEndedByEducator)` it covers the window with "Your educator has ended the session" and one Continue button.
 
-**Top bar (`NavBar`), inside a course:** the people list (`getOpenCourse()->members`) and the settings cog (`CourseSettingsMenu`). The cog holds the educator's `updateCourse(name, anon, shared)` and `deleteCourse()`, and for everyone `getNotificationSettings(courseId)` / `setNotificationSettings(courseId, settings)`: students see Session went live, Session published and Your questions answered; the educator sees Student joined the course, Student joined a live session and Question unanswered for 24 hours.
+**Top bar (`NavBar`), inside a course:** the people list (`getOpenCourse()->members`). Under it, a course row: the path My Courses › course › session (links: `goHome()`, `leaveSession()`), and at its right the cog (`CourseSettingsMenu`), "Course settings" for the educator and "Notification settings" for students. The cog holds the educator's `updateCourse(name, anon, shared)` and `deleteCourse()`, and for everyone `getNotificationSettings(courseId)` / `setNotificationSettings(courseId, settings)`: students see Session went live, Session published and Your questions answered; the educator sees Student joined the course, Student joined a live session and Question unanswered for 24 hours.
 
 | `Page` | Shows (getters) | Calls (slots) |
 |---|---|---|

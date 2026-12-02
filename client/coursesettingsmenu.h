@@ -1,4 +1,4 @@
-// VIEW: the dropdown under the navigation bar's cog, shown inside a course
+// VIEW: the dropdown under the cog in the navigation bar's course row, shown inside a course
 // (its page and its sessions). It acts on the open course.
 //
 //   +--------------------------------------------------+
