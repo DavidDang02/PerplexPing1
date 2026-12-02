@@ -12,13 +12,13 @@ Students press **I'm Lost** or ask a question during a lecture, without raising 
 
 The SQLite driver comes with Qt on macOS and Windows.
 
-PerplexPing has two programs: **`perplexping_server`** (owns the database, one per class) and **`app`** (one per person). Start the server first, then any number of apps.
+PerplexPing has two programs: **`perplexping_server`** (one shared server that holds every course and owns the database) and **`app`** (one per person). Start the server first, then any number of apps.
 
 ## Setup and run
 
 **macOS**
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
 cmake --build build
@@ -34,7 +34,7 @@ cmake --build build
 
 Or from the **Qt 6 MinGW** command prompt (Start menu), replacing the Qt version with yours:
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build -G "MinGW Makefiles" -DCMAKE_PREFIX_PATH=C:\Qt\6.8.0\mingw_64
 cmake --build build
@@ -44,7 +44,7 @@ build\app.exe
 
 **Linux**
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build && cmake --build build
 ./build/perplexping_server &
@@ -52,7 +52,7 @@ cmake -B build && cmake --build build
 ```
 
 **Options.** Both programs default to `localhost` port 8081.
-- Server: `--port 8081 --db path/to/perplexping.db`, and `--host 0.0.0.0` so laptops and phones on the same network can join.
+- Server: `--port 8081 --db path/to/perplexping.db`, and `--host 0.0.0.0` so other computers on the same network can join.
 - App: `--host <server address> --port 8081`.
 
 If the app shows **Can't reach the server**, the server isn't running (or the host/port differ). The app keeps trying every 2 seconds and logs you back in by itself when it's back.
@@ -81,15 +81,15 @@ or run `./build/db_tests`, `./build/server_tests` and `./build/app_tests` (add `
 4. In review: answer questions, remove any you don't want shown, paste the recording link, then **Publish**.
 
 **Student:**
-1. **Join course** with the course code (or join the live session with its code).
+1. **Join course** with the course code. When the educator starts a session, open the course and press **Join** (type the session code if the educator requires it).
 2. During the lecture press **I'm Lost** or type a question. You can edit or delete your own until the session ends.
 3. Once published: open the session, click the timeline or a question to watch that moment, read and add answers. Search questions, or show only unanswered ones.
 
 Data is saved by the server in `perplexping.db` (or the `--db` path). If the server refuses to start because of an old M2 `perplexping.db`, delete or rename that file.
 
 ## More detail
-- What users can do and the rules (limits, case): [REQUIREMENTS.md](REQUIREMENTS.md)
-- How the code is organized (MVC, every class, recordings, tests): [SPECIFICATIONS.md](SPECIFICATIONS.md)
+- What users can do and the rules (limits, case): [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+- How the code is organized (MVC, every class, recordings, tests): [docs/SPECIFICATIONS.md](docs/SPECIFICATIONS.md)
 - Messages between app and server: `server/protocol.h`
 
 Passwords are stored only as salted PBKDF2 hashes on the server; the app never touches the database. API keys and tokens never go in the repo or to the server.
