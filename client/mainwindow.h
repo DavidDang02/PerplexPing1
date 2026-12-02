@@ -3,7 +3,7 @@
 // (pageChanged) in a stack, a connection banner when the server can't be
 // reached, and each notice or error in the status banner near the top. When the educator
 // ends the live session a student is in, a full-window message says so,
-// with one large Continue button (back to the course page underneath).
+// with one large "Return to course" button (the course page underneath).
 //
 // Each page is its own widget (LoginPage, then the BasePage subclasses).
 // On pageChanged and stateChanged the current page redraws itself from the
@@ -64,7 +64,7 @@ private:
     QLabel* status;   // the last notice or error
     QString statusKind;  // "success", "error" or "info"; "" while hidden
     QTimer* statusTimer;  // hides a done message after kSuccessHideMs, info after kStatusHideMs
-    QFrame* endedOverlay;  // "Your educator has ended the session" + Continue
+    QFrame* endedOverlay;  // "Your educator has ended the session" + Return to course
     LoginPage* loginPage;
     SessionViewerPage* viewerPage;
     QHash<AppController::Page, QWidget*> pages;

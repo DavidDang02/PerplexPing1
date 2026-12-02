@@ -18,7 +18,7 @@
 
 class Validation {
 public:
-    // ---- The limits (CONTRACT.md section 5; also quoted in REQUIREMENTS.md) ----
+    // ---- The limits (quoted in REQUIREMENTS.md, "Limits at a glance") ----
     static constexpr int kMinNameLength = 3;         // U1
     static constexpr int kMaxNameLength = 20;        // U1 (username)
     static constexpr int kMinPasswordLength = 8;     // U3

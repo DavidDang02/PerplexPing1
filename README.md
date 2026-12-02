@@ -90,6 +90,6 @@ Data is saved by the server in `perplexping.db` (or the `--db` path). If the ser
 ## More detail
 - What users can do and the rules (limits, case): [REQUIREMENTS.md](REQUIREMENTS.md)
 - How the code is organized (MVC, every class, recordings, tests): [SPECIFICATIONS.md](SPECIFICATIONS.md)
-- Messages between app and server, and the page interface: [CONTRACT.md](CONTRACT.md)
+- Messages between app and server: `server/protocol.h`
 
 Passwords are stored only as salted PBKDF2 hashes on the server; the app never touches the database. API keys and tokens never go in the repo or to the server.

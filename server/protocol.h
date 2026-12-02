@@ -9,7 +9,7 @@
 //                              {"id":3,"type":"addQuestion","ok":false,"error":"QuestionTooLong","code":"QuestionTooLong"}
 //     push     server -> app   {"type":"questionAdded","sessionId":7,"question":{...}}   (never has "ok")
 // A reply's type is the REQUEST's type; the Reply:: names below are the
-// pushes (plus hello/error). The full catalogue is CONTRACT.md section 6.
+// pushes (plus hello/error). This file is the full catalogue.
 // This header is its code form: use these constants, never a string typed
 // by hand, so a typo is a compile error.
 //
@@ -215,7 +215,7 @@ inline const QString kDurationSeconds = QStringLiteral("durationSeconds");
 inline const QString kReasonLogout = QStringLiteral("logout");
 inline const QString kReasonAccountDeleted = QStringLiteral("accountDeleted");
 
-// ---- Model object <-> JSON (shapes: CONTRACT.md) ----
+// ---- Model object <-> JSON (one function pair per class) ----
 // toJson writes exactly what the object holds. It does NOT hide anything:
 // the server must pass only objects that already went through Visibility.
 QJsonObject toJson(const User& user);

@@ -155,7 +155,7 @@ MainWindow::MainWindow(AppController* controller, QWidget* parent)
     endedHint->setAlignment(Qt::AlignCenter);
     endedHint->setStyleSheet("color: palette(placeholder-text);");
     overlayLayout->addWidget(endedHint);
-    auto* continueButton = new QPushButton("Continue", endedOverlay);
+    auto* continueButton = new QPushButton("Return to course", endedOverlay);
     continueButton->setObjectName("ContinueButton");
     continueButton->setCursor(Qt::PointingHandCursor);
     continueButton->setMinimumSize(360, 96);

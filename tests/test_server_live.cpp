@@ -1,6 +1,6 @@
 // Server tests with several apps connected at once: the requests that go
-// through AppModel and the live pushes (CONTRACT.md 6, "Broadcast to
-// others"; section 8: "two fake clients see the right broadcasts").
+// through AppModel and the live pushes to everyone else allowed to see a
+// change: two or more fake apps each see the right broadcasts.
 // Each test case has its own server and its own in-memory database.
 
 #include "doctest.h"

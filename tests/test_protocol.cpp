@@ -1,4 +1,4 @@
-// Protocol round trips (CONTRACT.md 8): every object the server sends comes
+// Protocol round trips (server/protocol.h): every object the server sends comes
 // back the same after toJson -> encode -> decode -> fromJson, so the app
 // and the server read each other's messages the same way.
 

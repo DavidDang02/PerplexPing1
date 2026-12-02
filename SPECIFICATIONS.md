@@ -1,6 +1,6 @@
 # Specifications
 
-How the code is organized. What users can do and every rule (U1, S9, ...) is in [REQUIREMENTS.md](REQUIREMENTS.md); the exact messages and the page interface are in [CONTRACT.md](CONTRACT.md).
+How the code is organized. What users can do and every rule (U1, S9, ...) is in [REQUIREMENTS.md](REQUIREMENTS.md). Every message between the app and the server (requests, replies, pushes) and their fields are named in `server/protocol.h`.
 
 ## Architecture
 
@@ -86,13 +86,19 @@ tests/     doctest suites (see Tests)
 | `serverclient.h/.cpp` | `ServerClient`: the one WebSocket. `send(type, fields, onReply)` never blocks; the reply handler runs exactly once (a `ServerUnreachable` reply if there's no connection, it drops, or 10 s pass). Reconnects every 2 s. |
 | `appcontroller.h/.cpp` | `AppController`: one slot per user action, one getter per thing a page shows, signals for page changes, redraws, errors, notices and video jumps. Applies pushes, logs back in after a reconnect, filters by the search boxes. Remembers session codes typed this login (S13) and keeps each user's per-course notification settings (in `QSettings` when given one, else in memory), dropping the bell notifications they turned off. |
 | `viewtext.h/.cpp` | `ViewText`: every sentence the pages show (times, durations, offsets, status, roles, authors, notices, one sentence per error). |
-| `mainwindow.h/.cpp` | `MainWindow`: switches pages on `pageChanged`, shows the "Can't reach the server" banner and the notice line, and the full-window "Your educator has ended the session" message with a Continue button (on `notice(SessionEndedByEducator)`). |
+| `mainwindow.h/.cpp` | `MainWindow`: switches pages on `pageChanged`, shows the "Can't reach the server" banner and the notice line, and the full-window "Your educator has ended the session" message with a "Return to course" button (on `notice(SessionEndedByEducator)`). |
 | `loginpage.h/.cpp` | `LoginPage`: username, password, email; Log In and Create Account. |
 | `navbar.h/.cpp` | `NavBar`: the top bar. Inside a course: the people list (list icon; members and roles, educator first); always: the bell and the account menu. Under it, inside a course, a second row: the path (My Courses › course › session; each earlier step is a link back to it) and, at the right, the cog ("Course settings" / "Notification settings") that opens CourseSettingsMenu. |
 | `coursesettingsmenu.h/.cpp` | `CourseSettingsMenu`: the dropdown of the cog in the nav bar's course row. Educator: course name, Anonymous, Questions shared, Save, Delete Course. Everyone: the notification boxes for their role. |
 | `coursepage.h/.cpp` | `CoursePage`: the course code (click to copy), the session list, Start Session (with Require the session code), and Join for the live session (asks for the code when required). |
 | `educatorlivepage.h/.cpp` | `EducatorLivePage`: the session code (click to copy), counts, timeline so far, students connected (left half), a ticking timer and End Session (right half). |
-| `timelinewidget.h/.cpp` | `TimelineWidget`: the timeline bars (Lost red, questions blue, peak outlined), and `makeLegend` for the colour key next to each timeline heading. |
+| `coursespage.h/.cpp` | `CoursesPage`: My Courses (cards), Join a course by code, Create a course. |
+| `studentlivepage.h/.cpp` | `StudentLivePage`: the large I'm Lost button, the question box, and the student's own presses and questions (edit, delete). |
+| `sessionviewerpage.h/.cpp` | `SessionViewerPage`: a session after it ended. Timeline, video, questions and answers (search, Unanswered only), answer box, the educator's Remove Question / Publish, and the Recording card (paste link and start; **Change…** prefills both, **Cancel** keeps the recording). A click off the selected row or Esc deselects it. Clicking a bar flashes that minute's questions; clicking a question flashes its bar. |
+| `timelinewidget.h/.cpp` | `TimelineWidget`: the timeline bars (Lost red, questions blue, peak outlined), the playhead (where the video is), the flash of one bar, and `makeLegend` for the colour key next to each timeline heading. `startFlash` is the two-pulse animation the question list shares, so both flash in step. |
+| `videoplayer.h/.cpp` | `VideoPlayer`: plays a Panopto link inside the app (Qt WebEngine and Panopto's Embed API), cued or playing; opens Panopto's sign-in in a small window the first time; reports the video position (polled every 500 ms only while it is on screen). |
+| `accountdialog.h/.cpp` | `AccountDialog`: change password, change email, delete account. |
+| `basepage.h/.cpp`, `cardlist.h/.cpp`, `confirmdialog.h/.cpp`, `uifonts.h`, `wheelscroll.h` | Shared view pieces: page base class with the error line and confirmations, the card lists, the red/blue confirm box, fonts and colours (light/dark), smooth wheel scrolling. |
 | `icons.h/.cpp` | Drawn icons, e.g. the join icon on Join Course and Join. |
 | `main.cpp` | `app --host --port`: builds ServerClient, AppController (with a `QSettings` for notification settings) and MainWindow. |
 
@@ -131,4 +137,4 @@ The educator pastes the lecture's recording link and where the session starts in
 |---|---|
 | `db_tests` | Every Database method on a fresh in-memory database per test; foreign-key cascades; adding the missing `requires_code` column to an older file; saving recordings in a file from before Dec 1; refusing an M2 file. |
 | `server_tests` | Validation limits, every data class and its JSON, Permissions/Visibility, every AppModel rule by id, the time maths, search and timeline, and the real server over sockets with several fake apps (live pushes, redaction per recipient, logout everywhere). |
-| `app_tests` | ViewText (a sentence for every error and notice), and **end-to-end flows**: the real AppController + ServerClient against a real server, with an educator and two students (whole lecture to published timeline and video jump, double press, bad input, edit/delete, laptop + phone in sync, deletions moving everyone, anonymity, search, server down and back, account deleted on another device, the people list (named even in an anonymous course), code-required sessions, question-answered and session-published notifications and their on/off settings). `server_tests` also cover the session-went-live and unanswered-for-24-hours pushes. |
+| `app_tests` | ViewText (a sentence for every error and notice), and **end-to-end flows**: the real AppController + ServerClient against a real server, with an educator and two students (whole lecture to published timeline and video jump, double press, bad input, edit/delete, laptop + phone in sync, deletions moving everyone, anonymity, search, server down and back, account deleted on another device, the people list (named even in an anonymous course), code-required sessions, question-answered and session-published notifications and their on/off settings, an unanswered question announced once and not after being muted). `server_tests` also cover the session-went-live and unanswered-for-24-hours pushes. |

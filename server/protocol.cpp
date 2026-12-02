@@ -1,4 +1,4 @@
-// NEW CONTRACT PROTOCOL: JSON <-> model object conversion.
+// Protocol: JSON <-> model object conversion.
 // Compiled into BOTH the app and the server. Uses Qt Core only.
 
 #include "protocol.h"

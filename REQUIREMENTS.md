@@ -24,22 +24,24 @@ There are no "teacher accounts". Whoever creates a course is that course's **edu
 - Student: join the live session from the course page. If the educator requires the code, the course page asks for it and the code must be that course's live session code.
 - Student, while live: press **I'm Lost**; ask a question; see, edit and delete their own presses and questions. Nobody else's are shown.
 - Educator, while live: see the session code (click it to copy it), the counts, the timeline filling in, who is connected (left half), and a large **ticking timer** of how long the session has run, with when it started (right half). The live view is read-only.
-- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Continue** button, then the course page.
+- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Return to course** button, which goes to the course page.
 
 ### Review and publish (after the session)
 - Educator, in review (students can't see the session yet): look at the timeline and its peak minute, answer questions, remove questions, attach the recording, rename or delete the session, then **Publish**.
 - Everyone, once published: see the timeline, the questions (all of them if the course shares questions, otherwise only their own), and the answers; add answers; edit and delete their own answers.
-- Click a moment on the timeline or a question: the recording plays from just before that moment.
+- Click a moment on the timeline or a question: the recording plays from just before that moment. Clicking a bar also flashes the questions asked in that minute and scrolls to the first; clicking a question flashes its bar. While the video plays, a line on the timeline marks where it is.
+- Answering: select a question (or an answer, to edit or delete it), then type. Clicking anywhere off the selected row, or pressing Esc, lets go of it, so it is always clear where an answer would go. Typing in the answer box, its buttons, and scrolling keep the selection.
 - Every timeline has a small **legend** by its heading: a red square for Lost pings and a blue square for questions (the colours of the bars).
 - Search the course's sessions by name; search the questions and answers of a session; show only unanswered questions.
 
 ### Notifications (the bell)
 - Students: "A session just went live in *course*: *session*" (click: opens the course), "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
-- Educator: a student joined the course; a student joined the live session; "*question*" has gone unanswered for 24 hours in *session* (click: opens the session). The 24-hour check runs while the educator is logged in and once at login, covers questions that reached 24 hours within the last 7 days, and announces each question once per device.
+- Educator: a student joined the course; a student joined the live session; "*question*" has gone unanswered for 24 hours in *session* (click: opens the session). The 24-hour check runs while the educator is logged in and once at login, covers questions that reached 24 hours within the last 7 days, and announces each question once per device. A question that reached 24 hours while that kind was turned off counts as announced, so turning it back on doesn't bring up a week of old questions at once.
 - In each course's settings menu, each person turns their own kinds on or off: students see **Session went live**, **Session published** and **Your questions answered**; the educator sees **Student joined the course**, **Student joined a live session** and **Question unanswered for 24 hours**. They are on by default and are kept on that device, per account and course.
 
 ### The recording (educator)
 - After a lecture, paste the recording link (e.g. from Panopto) and type where the session starts in the video (e.g. `4:30`). No sign-in or setup in the app; the recording plays inside the app.
+- **Change…** opens the same form filled in with the attached link and start time, to fix one of them; **Cancel** closes it and keeps the recording as it was. **Remove…** takes the recording off (after a confirmation).
 
 ## Rules
 

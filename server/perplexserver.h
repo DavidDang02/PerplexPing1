@@ -71,7 +71,7 @@ private:
     // user except `except`, and logs each of them out.
     void logOutOtherConnections(QWebSocket* except, int userId, const QString& reason);
 
-    // ---- Live push (CONTRACT.md 6, "Broadcast to others") ----
+    // ---- Live push (to everyone else allowed to see the change) ----
     // Builds the message for one recipient, or nothing if they may not see it.
     using PushBuilder = std::function<std::optional<QJsonObject>(const Viewer& viewer)>;
     // This connection's user and their role in the course, worked out now.

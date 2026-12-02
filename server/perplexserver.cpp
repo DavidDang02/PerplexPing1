@@ -2,7 +2,7 @@
 //
 // Uses the contract protocol: every message is one JSON object with a
 // "type" field (headers/protocol.h). On connect the server sends
-// {"type":"hello","protocol":N} (CONTRACT.md 6).
+// {"type":"hello","protocol":N} (see protocol.h).
 
 #include "perplexserver.h"
 
@@ -857,7 +857,7 @@ void PerplexServer::onNewConnection() {
         db_, [] { return AppModel::Clock::now(); }, passwordIterations_);
     clients_[client] = std::move(state);
 
-    // Send hello on connect (CONTRACT.md 6)
+    // Send hello on connect
     QJsonObject hello = Protocol::makeMessage(Protocol::Reply::kHello);
     hello[Protocol::Field::kProtocol] = Protocol::kVersion;
     client->sendTextMessage(QJsonDocument(hello).toJson());
@@ -881,7 +881,7 @@ void PerplexServer::onTextMessageReceived(const QString& message) {
     }
 
     const QJsonObject obj = doc.object();
-    // The request's fields sit next to "type" (CONTRACT.md 6).
+    // The request's fields sit next to "type".
     const QString type = obj[Protocol::Field::kType].toString();
     const QJsonObject& params = obj;
 
@@ -891,7 +891,7 @@ void PerplexServer::onTextMessageReceived(const QString& message) {
         if (obj.contains(QStringLiteral("id"))) {
             resp[QStringLiteral("id")] = obj[QStringLiteral("id")];
         }
-        // A reply's type is the request's type (CONTRACT.md 6), so the app
+        // A reply's type is the request's type, so the app
         // can match it even without an id.
         resp[Protocol::Field::kType] = type;
         resp[Protocol::Field::kRequest] = type;

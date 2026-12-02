@@ -45,7 +45,7 @@ protected:
     QLabel* makeHeading(const QString& text, int pointSize = UiFont::kHeading);
     // "Are you sure?" box with Cancel and a red button named `actionLabel`;
     // true only when that button is clicked. Required before every
-    // destructive slot (CONTRACT.md 7, step 6). See confirmDestructive().
+    // destructive slot. See confirmDestructive().
     bool confirm(const QString& title, const QString& text, const QString& actionLabel,
                  bool destructive = true);
     // Asks for a longer text (editing a question or an answer) in a dialog
