@@ -705,24 +705,18 @@ void SessionViewerPage::flashQuestions(long long from, long long to) {
     const QPoint top = questionTree->viewport()->mapTo(questionScroll->widget(), row.topLeft());
     questionScroll->ensureVisible(top.x(), top.y() + row.height() / 2, 0, row.height() / 2 + 24);
 
-    if (!questionFlashAnimation) {
-        questionFlashAnimation = new QVariantAnimation(this);
-        questionFlashAnimation->setStartValue(0.0);
-        questionFlashAnimation->setEndValue(1.0);
-        questionFlashAnimation->setDuration(TimelineWidget::kFlashMs);
-        connect(questionFlashAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-            // Two pulses, in step with the timeline's flash.
-            questionFlash = std::abs(std::sin(2 * M_PI * value.toDouble()));
+    // The same two pulses as the timeline's flash, in step with it.
+    TimelineWidget::startFlash(
+        questionFlashAnimation, this,
+        [this](double strength) {
+            questionFlash = strength;
             questionTree->viewport()->update();
-        });
-        connect(questionFlashAnimation, &QVariantAnimation::finished, this, [this] {
+        },
+        [this] {
             flashingQuestions.clear();
             questionFlash = 0;
             questionTree->viewport()->update();
         });
-    }
-    questionFlashAnimation->stop();
-    questionFlashAnimation->start();
 }
 
 void SessionViewerPage::editAnswer() {

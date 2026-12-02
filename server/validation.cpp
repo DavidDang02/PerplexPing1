@@ -2,11 +2,9 @@
 
 #include <cctype>
 
-namespace {
+#include "recording.h"
 
-// Same value as Recording::kMaxOffsetSeconds in headers/recording.h. Kept
-// here until Recording moves into src/ for the final build.
-constexpr long long kMaxRecordingOffsetSeconds = 24 * 60 * 60;
+namespace {
 
 bool startsWith(const std::string& text, const std::string& prefix) {
     return text.compare(0, prefix.size(), prefix) == 0;
@@ -145,7 +143,7 @@ Error Validation::checkRecordingUrl(const std::string& url) {
 }
 
 Error Validation::checkRecordingOffset(long long offsetSeconds) {
-    if (offsetSeconds < -kMaxRecordingOffsetSeconds || offsetSeconds > kMaxRecordingOffsetSeconds) {
+    if (offsetSeconds < -Recording::kMaxOffsetSeconds || offsetSeconds > Recording::kMaxOffsetSeconds) {
         return Error::RecordingOffsetInvalid;
     }
     return Error::None;

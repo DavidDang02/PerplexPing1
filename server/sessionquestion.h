@@ -21,6 +21,13 @@ class SessionQuestion {
 public:
     using Clock = std::chrono::system_clock;
 
+    // A question with no answer for kUnansweredAfter is announced to its
+    // educator (the server pushes it; the app shows it in the bell). Only
+    // questions that reached that within kUnansweredLookback are announced.
+    // Shared, so the app's wording and the server's rule can't drift apart.
+    static constexpr std::chrono::hours kUnansweredAfter{24};
+    static constexpr std::chrono::hours kUnansweredLookback{24 * 7};
+
     SessionQuestion();  // id 0, time 0, empty text
     SessionQuestion(Clock::time_point time, std::string text);
 

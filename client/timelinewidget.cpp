@@ -71,24 +71,37 @@ void TimelineWidget::flashAt(long long sessionSeconds) {
     }
     flashIndex = std::min(static_cast<int>(sessionSeconds / std::max(1LL, bucketSeconds())),
                           static_cast<int>(buckets.size()) - 1);
-    if (!flashAnimation) {
-        flashAnimation = new QVariantAnimation(this);
-        flashAnimation->setStartValue(0.0);
-        flashAnimation->setEndValue(1.0);
-        flashAnimation->setDuration(kFlashMs);
-        connect(flashAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-            // Two soft pulses: up, down, up, down.
-            flashStrength = std::abs(std::sin(2 * M_PI * value.toDouble()));
+    startFlash(
+        flashAnimation, this,
+        [this](double strength) {
+            flashStrength = strength;
             update();
-        });
-        connect(flashAnimation, &QVariantAnimation::finished, this, [this] {
+        },
+        [this] {
             flashIndex = -1;
             flashStrength = 0;
             update();
         });
+}
+
+void TimelineWidget::startFlash(QVariantAnimation*& animation, QObject* owner,
+                                std::function<void(double)> onStrength, std::function<void()> onDone) {
+    if (!animation) {
+        animation = new QVariantAnimation(owner);
+        animation->setStartValue(0.0);
+        animation->setEndValue(1.0);
+        animation->setDuration(kFlashMs);
     }
-    flashAnimation->stop();
-    flashAnimation->start();
+    animation->stop();
+    // Reconnected each time, so the latest callbacks are the ones used.
+    QObject::disconnect(animation, nullptr, nullptr, nullptr);
+    QObject::connect(animation, &QVariantAnimation::valueChanged, owner,
+                     [onStrength](const QVariant& value) {
+                         // Two soft pulses: up, down, up, down.
+                         onStrength(std::abs(std::sin(2 * M_PI * value.toDouble())));
+                     });
+    QObject::connect(animation, &QVariantAnimation::finished, owner, onDone);
+    animation->start();
 }
 
 void TimelineWidget::setBuckets(const std::vector<Timeline::Bucket>& newBuckets, int newPeak) {

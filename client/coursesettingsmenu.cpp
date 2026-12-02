@@ -10,6 +10,7 @@
 
 #include "confirmdialog.h"
 #include "protocol.h"
+#include "sessionquestion.h"
 #include "uifonts.h"
 #include "viewtext.h"
 
@@ -104,7 +105,8 @@ CourseSettingsMenu::CourseSettingsMenu(AppController* controller, QWidget* paren
     joinedBox->setToolTip("When a student comes into a live session of this course.");
     joinedCourseBox = new QCheckBox("Student joined the course", this);  // educator
     joinedCourseBox->setToolTip("When a student joins this course with its course code.");
-    unansweredBox = new QCheckBox("Question unanswered for 24 hours", this);  // educator
+    unansweredBox = new QCheckBox(  // educator
+        QString("Question unanswered for %1 hours").arg(SessionQuestion::kUnansweredAfter.count()), this);
     unansweredBox->setToolTip("When a student's question has had no answer for a day.");
     layout->addWidget(sessionLiveBox);
     layout->addWidget(sessionPostedBox);

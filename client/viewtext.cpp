@@ -274,7 +274,8 @@ QString formatNotification(const AppNotification& notification) {
       return "A session just went live in " + course + ": " + session;
     case AppNotification::Kind::QuestionUnanswered:
       return "\"" + shortQuestion(notification.questionText) +
-             "\" has gone unanswered for 24 hours in " + session;
+             "\" has gone unanswered for " +
+             QString::number(SessionQuestion::kUnansweredAfter.count()) + " hours in " + session;
   }
   return "";
 }
@@ -382,7 +383,9 @@ QString getErrorText(Error error) {
     case Error::NotYourAnswer:     return "You can only change your own answers.";
     // ---- Recording ----
     case Error::RecordingUrlInvalid: return "Paste a full http(s) link to the recording.";
-    case Error::RecordingOffsetInvalid: return "Type where the session starts in the video as m:ss or h:mm:ss (e.g. 4:30), within 24 hours.";
+    case Error::RecordingOffsetInvalid:
+      return QString("Type where the session starts in the video as m:ss or h:mm:ss (e.g. 4:30), within %1 hours.")
+          .arg(Recording::kMaxOffsetSeconds / 3600);
     // ---- App ----
     case Error::ServerUnreachable: return "Can't reach the PerplexPing server. Reconnecting...";
   }

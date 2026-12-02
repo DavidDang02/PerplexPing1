@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include <QWidget>
@@ -53,6 +54,12 @@ public:
     // Outlines the bar holding this moment, flashing twice (kFlashMs).
     void flashAt(long long sessionSeconds);
     static constexpr int kFlashMs = 1200;
+    // The flash itself, shared with the question list so both pulse in
+    // step: (re)starts `animation` (made on first use, owned by `owner`),
+    // calls onStrength(0..1) each frame (two soft pulses over kFlashMs) and
+    // onDone at the end.
+    static void startFlash(QVariantAnimation*& animation, QObject* owner,
+                           std::function<void(double)> onStrength, std::function<void()> onDone);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
