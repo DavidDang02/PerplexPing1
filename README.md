@@ -18,7 +18,7 @@ PerplexPing has two programs: **`perplexping_server`** (one shared server that h
 
 **macOS**
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
 cmake --build build
@@ -34,7 +34,7 @@ cmake --build build
 
 Or from the **Qt 6 MinGW** command prompt (Start menu), replacing the Qt version with yours:
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build -G "MinGW Makefiles" -DCMAKE_PREFIX_PATH=C:\Qt\6.8.0\mingw_64
 cmake --build build
@@ -44,7 +44,7 @@ build\app.exe
 
 **Linux**
 ```
-git clone https://github.com/SuaceFace/PerplexPing1
+git clone https://github.com/DavidDang02/PerplexPing1
 cd PerplexPing1
 cmake -B build && cmake --build build
 ./build/perplexping_server &
