@@ -4,44 +4,65 @@ PerplexPing lets students tell their instructor, during a lecture, when they're 
 
 There are no "teacher accounts". Whoever creates a course is that course's **educator**; everyone who joins it is a **student** of it. The same account can teach one course and take another.
 
-## What users can do
+## User requirements
 
-### Accounts (everyone)
-- Create an account with a username, password and SCU email.
-- Log in, log out. Be logged in on two computers at once; both stay in sync.
-- Change the password (needs the current one), change the email.
-- Delete the account (needs the password). Every other device logged in as you is logged out.
+Written as "The user should be able to …", one per line, grouped by what the user is trying to do. "Educator" and "student" are roles in a course, not account types. The rules further down give the exact limits and checks for each one, by id.
 
-### Courses
-- Create a course (you become its educator). It gets a 6-character **course code**.
-- Join a course by typing its code (you become a student of it).
-- See **My Courses**: every course you teach or take. Inside a course, a path under the top bar (My Courses › course › session) shows where you are; click any step to go back to it.
-- Educator: rename the course, switch **Anonymous** and **Questions shared** on or off, delete the course (after a confirmation), all from the course's **settings menu** (**Course settings**, the cog at the right of the row under the top bar, on the course page and its sessions). See the course code on the course page and click it to copy it.
-- Everyone in a course: open the **people list** (the list icon in the top bar): every member with their role, the educator first, then the students by name.
+### Manage an account
+- The user should be able to create an account with a username, password and SCU email.
+- The user should be able to log in and log out.
+- The user should be able to stay logged in on two computers at once, with both kept in sync.
+- The user should be able to change their password (by giving the current one).
+- The user should be able to change their email.
+- The user should be able to delete their account (by giving the password), which logs out every other device signed in as them.
 
-### A lecture (session)
-- Educator: start a session in the course. It gets a 6-digit **session code** to put on the board. When starting it, the educator can tick **Require the session code to join**, so only students who can see the board (in class) get in.
-- Student: join the live session from the course page. If the educator requires the code, the course page asks for it and the code must be that course's live session code.
-- Student, while live: press **I'm Lost**; ask a question; see, edit and delete their own presses and questions. Nobody else's are shown.
-- Educator, while live: see the session code (click it to copy it), the counts, the timeline filling in, who is connected (left half), and a large **ticking timer** of how long the session has run, with when it started (right half). The live view is read-only.
-- Educator: **End** the session (after a confirmation), from under the timer. Students' input is frozen; each student in it sees a full-window "Your educator has ended the session" message with one **Return to course** button, which goes to the course page.
+### Set up a course
+- The user should be able to create a course and become its educator; the course gets a 6-character course code.
+- The user should be able to join a course by typing its course code and become a student of it.
+- The user should be able to see every course they teach or take in **My Courses**.
+- The user should be able to see where they are (My Courses › course › session) and go back to any earlier step.
+- The user should be able to see everyone in a course and their role, the educator first.
+- The educator should be able to see and copy the course code.
+- The educator should be able to rename the course.
+- The educator should be able to make the course **Anonymous** (classmates don't see who asked what).
+- The educator should be able to choose whether questions are **shared** with the whole class once published.
+- The educator should be able to delete the course, after confirming.
 
-### Review and publish (after the session)
-- Educator, in review (students can't see the session yet): look at the timeline and its peak minute, answer questions, remove questions, attach the recording, rename or delete the session, then **Publish**.
-- Everyone, once published: see the timeline, the questions (all of them if the course shares questions, otherwise only their own), and the answers; add answers; edit and delete their own answers.
-- Click a moment on the timeline or a question: the recording plays from just before that moment. Clicking a bar also flashes the questions asked in that minute and scrolls to the first; clicking a question flashes its bar. While the video plays, a line on the timeline marks where it is.
-- Answering: select a question (or an answer, to edit or delete it), then type. Clicking anywhere off the selected row, or pressing Esc, lets go of it, so it is always clear where an answer would go. Typing in the answer box, its buttons, and scrolling keep the selection.
-- Every timeline has a small **legend** by its heading: a red square for Lost pings and a blue square for questions (the colours of the bars).
-- Search the course's sessions by name; search the questions and answers of a session; show only unanswered questions.
+### Run a live session
+- The educator should be able to start a session, which gets a 6-digit session code to put on the board.
+- The educator should be able to require the session code to join, so only students in the room can get in.
+- The student should be able to join the live session from the course page (typing the session code if it is required).
+- The student should be able to press **I'm Lost** at any moment.
+- The student should be able to ask a question at any moment.
+- The student should be able to see, edit and delete their own presses and questions while the session is live, and no one else's.
+- The educator should be able to see and copy the session code during the session.
+- The educator should be able to see live who is connected, how many Lost presses and questions there are, and the timeline filling in.
+- The educator should be able to see how long the session has been running and when it started.
+- The educator should be able to end the session, after confirming; students' input is then frozen and each student is told the session ended, with a **Return to course** button.
 
-### Notifications (the bell)
-- Students: "A session just went live in *course*: *session*" (click: opens the course), "A new session was published in *course*: *session*", and "Your question "…" was answered in *session*".
-- Educator: a student joined the course; a student joined the live session; "*question*" has gone unanswered for 24 hours in *session* (click: opens the session). The 24-hour check runs while the educator is logged in and once at login, covers questions that reached 24 hours within the last 7 days, and announces each question once per device. A question that reached 24 hours while that kind was turned off counts as announced, so turning it back on doesn't bring up a week of old questions at once.
-- In each course's settings menu, each person turns their own kinds on or off: students see **Session went live**, **Session published** and **Your questions answered**; the educator sees **Student joined the course**, **Student joined a live session** and **Question unanswered for 24 hours**. They are on by default and are kept on that device, per account and course.
+### Review and publish a session
+- The educator should be able to review an ended session before students can see it.
+- The educator should be able to see the timeline of Lost presses and questions per minute, with the most confusing minute marked.
+- The educator should be able to answer, and remove, students' questions.
+- The educator should be able to attach the lecture recording by pasting its link (e.g. Panopto) and the time the session starts in the video (e.g. `4:30`).
+- The educator should be able to change or remove the attached recording (removing asks first).
+- The educator should be able to rename or delete the session.
+- The educator should be able to publish the session to the class.
+- The user should be able to see a published session's timeline, questions (all of them if the course shares questions, otherwise only their own) and answers.
+- The user should be able to pick which question to answer (or which of their answers to edit or delete), and let go of it by clicking elsewhere or pressing Esc.
+- The user should be able to add answers, and edit and delete their own answers.
+- The user should be able to click a moment on the timeline, or a question, to play the recording from just before that moment.
+- The user should be able to see which questions were asked in a minute by clicking its bar, and which bar a question belongs to by clicking the question.
+- The user should be able to tell Lost presses from questions on every timeline by its legend (red for Lost, blue for questions).
+- The user should be able to search the course's sessions by name.
+- The user should be able to search a session's questions and answers, and show only unanswered questions.
 
-### The recording (educator)
-- After a lecture, paste the recording link (e.g. from Panopto) and type where the session starts in the video (e.g. `4:30`). No sign-in or setup in the app; the recording plays inside the app.
-- **Change…** opens the same form filled in with the attached link and start time, to fix one of them; **Cancel** closes it and keeps the recording as it was. **Remove…** takes the recording off (after a confirmation).
+### Stay notified
+- The student should be able to get a notification when a session goes live, when a session is published, and when their question is answered.
+- The educator should be able to get a notification when a student joins the course, when a student joins the live session, and when a question has gone unanswered for 24 hours.
+- The user should be able to open the related course or session from a notification.
+- The user should be able to turn each kind of notification on or off, per course (kept on that device; on by default).
+- The educator should be told about each unanswered question only once per device. The check runs at login and while logged in, and covers questions that reached 24 hours within the last 7 days; a question that reached 24 hours while that kind was turned off counts as already announced.
 
 ## Rules
 
